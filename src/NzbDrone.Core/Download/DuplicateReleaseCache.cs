@@ -8,7 +8,7 @@ namespace NzbDrone.Core.Download
 {
     public interface IDuplicateReleaseCache
     {
-        void Remember(ReleaseInfo release, string infoHash, int downloadClientId, string downloadClient);
+        void Remember(ReleaseInfo release, string infoHash, int downloadClientId);
         string Find(ReleaseInfo release);
     }
 
@@ -31,9 +31,9 @@ namespace NzbDrone.Core.Download
             _logger = logger;
         }
 
-        public void Remember(ReleaseInfo release, string infoHash, int downloadClientId, string downloadClient)
+        public void Remember(ReleaseInfo release, string infoHash, int downloadClientId)
         {
-            var duplicate = new DuplicateRelease(downloadClientId, downloadClient, infoHash);
+            var duplicate = new DuplicateRelease(downloadClientId, infoHash);
             var listingKey = ListingKey(release);
 
             lock (_lock)
@@ -64,9 +64,11 @@ namespace NzbDrone.Core.Download
                 return null;
             }
 
-            if (IsStillHeld(duplicate))
+            var heldBy = HeldBy(duplicate);
+
+            if (heldBy != null)
             {
-                return duplicate.DownloadClient;
+                return heldBy;
             }
 
             // A refusal remembered during the check replaced this entry, and it stays
@@ -81,20 +83,25 @@ namespace NzbDrone.Core.Download
             return null;
         }
 
-        // The torrent may have been deleted since it was refused, and a check that can't be made lets the grab through
-        private bool IsStillHeld(DuplicateRelease duplicate)
+        // A check that can't be made lets the grab through; the name is read now, so a rename shows
+        private string HeldBy(DuplicateRelease duplicate)
         {
             try
             {
-                return duplicate.InfoHash.IsNotNullOrWhiteSpace() &&
-                       _downloadClientProvider.Get(duplicate.DownloadClientId) is ITorrentPresenceCheck client &&
-                       client.HasTorrent(duplicate.InfoHash);
+                if (duplicate.InfoHash.IsNullOrWhiteSpace())
+                {
+                    return null;
+                }
+
+                var client = _downloadClientProvider.Get(duplicate.DownloadClientId);
+
+                return client is ITorrentPresenceCheck presence && presence.HasTorrent(duplicate.InfoHash) ? client.Definition.Name : null;
             }
             catch (Exception ex)
             {
-                _logger.Debug(ex, "Unable to check whether {0} still has {1}", duplicate.DownloadClient, duplicate.InfoHash);
+                _logger.Debug(ex, "Unable to check whether download client {0} still has {1}", duplicate.DownloadClientId, duplicate.InfoHash);
 
-                return false;
+                return null;
             }
         }
 
@@ -110,15 +117,13 @@ namespace NzbDrone.Core.Download
 
         private class DuplicateRelease
         {
-            public DuplicateRelease(int downloadClientId, string downloadClient, string infoHash)
+            public DuplicateRelease(int downloadClientId, string infoHash)
             {
                 DownloadClientId = downloadClientId;
-                DownloadClient = downloadClient;
                 InfoHash = infoHash;
             }
 
             public int DownloadClientId { get; }
-            public string DownloadClient { get; }
             public string InfoHash { get; }
         }
     }

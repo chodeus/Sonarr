@@ -173,8 +173,8 @@ namespace NzbDrone.Core.Download
             }
             catch (ReleaseAlreadyInDownloadClientException ex)
             {
-                _logger.Debug("{0} already has {1}, so it won't be grabbed again for a while", downloadClient.Definition.Name, remoteEpisode);
-                _duplicateReleaseCache.Remember(remoteEpisode.Release, ex.InfoHash, downloadClient.Definition.Id, downloadClient.Definition.Name);
+                _logger.Debug("{0} already has {1}, remembering the refusal", downloadClient.Definition.Name, remoteEpisode);
+                _duplicateReleaseCache.Remember(remoteEpisode.Release, ex.InfoHash, downloadClient.Definition.Id);
                 throw;
             }
             catch (DownloadClientDuplicateReleaseException)

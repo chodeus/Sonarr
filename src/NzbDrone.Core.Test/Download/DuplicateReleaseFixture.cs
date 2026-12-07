@@ -16,7 +16,7 @@ using NzbDrone.Core.Tv;
 
 namespace NzbDrone.Core.Test.Download
 {
-    // Real DownloadService, cache and specification; only the download client is mocked
+    // Real DownloadService, DuplicateReleaseCache, CacheManager and specification; the rest is mocked
     [TestFixture]
     public class DuplicateReleaseFixture : CoreTest<DownloadService>
     {
@@ -100,6 +100,16 @@ namespace NzbDrone.Core.Test.Download
             decision.Accepted.Should().BeFalse();
             decision.Reason.Should().Be(DownloadRejectionReason.AlreadyInDownloadClient);
             decision.Message.Should().Be("qBittorrent already has this release");
+        }
+
+        [Test]
+        public async Task should_name_the_client_as_it_is_now()
+        {
+            await GivenTheClientAlreadyHasIt();
+
+            _downloadClient.Object.Definition.Name = "qBit 4K";
+
+            Decide(RemoteEpisode(7, null)).Message.Should().Be("qBit 4K already has this release");
         }
 
         [Test]

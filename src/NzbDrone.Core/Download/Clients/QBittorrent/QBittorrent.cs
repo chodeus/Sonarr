@@ -93,19 +93,13 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
             catch (QBittorrentAddFailedException ex)
             {
                 // Older qBittorrent versions answer a torrent they already have with "Fails." instead of 409
-                if (HasTorrent(hash))
-                {
-                    throw new ReleaseAlreadyInDownloadClientException(remoteEpisode.Release, hash, "qBittorrent already has this torrent", ex);
-                }
+                ThrowIfAlreadyHeld(remoteEpisode, hash, ex);
 
                 throw;
             }
             catch (DownloadClientException ex) when (ex.InnerException is HttpException httpException && httpException.Response.StatusCode is HttpStatusCode.Conflict)
             {
-                if (HasTorrent(hash))
-                {
-                    throw new ReleaseAlreadyInDownloadClientException(remoteEpisode.Release, hash, "qBittorrent already has this torrent", ex);
-                }
+                ThrowIfAlreadyHeld(remoteEpisode, hash, ex);
 
                 throw new DownloadClientDuplicateReleaseException(remoteEpisode.Release, "QBittorrent rejected the magnet link due to a conflict", ex);
             }
@@ -184,19 +178,13 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
             catch (QBittorrentAddFailedException ex)
             {
                 // Older qBittorrent versions answer a torrent they already have with "Fails." instead of 409
-                if (HasTorrent(hash))
-                {
-                    throw new ReleaseAlreadyInDownloadClientException(remoteEpisode.Release, hash, "qBittorrent already has this torrent", ex);
-                }
+                ThrowIfAlreadyHeld(remoteEpisode, hash, ex);
 
                 throw;
             }
             catch (DownloadClientException ex) when (ex.InnerException is HttpException httpException && httpException.Response.StatusCode is HttpStatusCode.Conflict)
             {
-                if (HasTorrent(hash))
-                {
-                    throw new ReleaseAlreadyInDownloadClientException(remoteEpisode.Release, hash, "qBittorrent already has this torrent", ex);
-                }
+                ThrowIfAlreadyHeld(remoteEpisode, hash, ex);
 
                 throw new DownloadClientDuplicateReleaseException(remoteEpisode.Release, "QBittorrent rejected the torrent file due to a conflict", ex);
             }
@@ -258,6 +246,14 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
             }
 
             return hash;
+        }
+
+        private void ThrowIfAlreadyHeld(RemoteEpisode remoteEpisode, string hash, Exception ex)
+        {
+            if (HasTorrent(hash))
+            {
+                throw new ReleaseAlreadyInDownloadClientException(remoteEpisode.Release, hash, "qBittorrent already has this torrent", ex);
+            }
         }
 
         // A failed check counts as no: a conflict stays a plain duplicate, and a remembered one is let through
