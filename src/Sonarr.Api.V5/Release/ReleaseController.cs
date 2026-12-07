@@ -18,6 +18,7 @@ using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Tv;
 using NzbDrone.Core.Validation;
 using Sonarr.Http;
+using Sonarr.Http.ErrorManagement;
 using Sonarr.Http.REST;
 using HttpStatusCode = System.Net.HttpStatusCode;
 
@@ -180,8 +181,7 @@ public class ReleaseController : RestController<ReleaseResource>
         }
         catch (ReleaseDownloadException ex)
         {
-            _logger.Error(ex, ex.Message);
-            throw new NzbDroneClientException(HttpStatusCode.Conflict, $"Getting release from indexer failed: {ex.Message}");
+            throw GrabFailure.Translate(ex, _logger);
         }
 
         return TypedResults.Ok(release);

@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using NLog;
 using NzbDrone.Common.Serializer;
 using NzbDrone.Core.Datastore;
+using NzbDrone.Core.Download.Clients;
 using NzbDrone.Core.Exceptions;
 using Sonarr.Http.Exceptions;
 
@@ -82,6 +83,17 @@ namespace Sonarr.Http.ErrorManagement
                 _logger.Warn(invalidOperationException, "[{0} {1}]", context.Request.Method, context.Request.Path);
 
                 statusCode = HttpStatusCode.BadRequest;
+            }
+            else if (GrabFailure.Translate(exception, _logger) is { } grabFailure)
+            {
+                statusCode = grabFailure.StatusCode;
+                errorModel.Message = grabFailure.Message;
+            }
+            else if (exception is DownloadClientUnavailableException)
+            {
+                _logger.Warn(exception, "[{0} {1}] {2}", context.Request.Method, context.Request.Path, exception.Message);
+
+                statusCode = HttpStatusCode.ServiceUnavailable;
             }
             else
             {
