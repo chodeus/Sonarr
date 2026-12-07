@@ -880,19 +880,8 @@ namespace NzbDrone.Core.Parser
             {
                 if (series.UseSceneNumbering && sceneSource)
                 {
-                    var episodes = new List<Episode>();
-
-                    if (searchCriteria != null)
-                    {
-                        // Must use the lookup below's season: a scene mapping can move the release's season
-                        episodes = searchCriteria.Episodes.Where(e => e.SceneSeasonNumber == mappedSeasonNumber &&
-                                                                      e.SceneEpisodeNumber == episodeNumber).ToList();
-                    }
-
-                    if (!episodes.Any())
-                    {
-                        episodes = _episodeService.FindEpisodesBySceneNumbering(series.Id, mappedSeasonNumber, episodeNumber);
-                    }
+                    // Not from the search criteria: they can hold one of several episodes sharing a scene number
+                    var episodes = _episodeService.FindEpisodesBySceneNumbering(series.Id, mappedSeasonNumber, episodeNumber);
 
                     if (episodes != null && episodes.Any())
                     {

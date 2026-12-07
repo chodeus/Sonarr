@@ -121,18 +121,17 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
         {
             GivenSceneNumberingSeries();
 
-            var indigoLeague = new Episode { Id = 1, SeriesId = _series.Id, SeasonNumber = 1, EpisodeNumber = 58, SceneSeasonNumber = 1, SceneEpisodeNumber = 58 };
-            var horizons = new Episode { Id = 2, SeriesId = _series.Id, SeasonNumber = 20, EpisodeNumber = 58, SceneSeasonNumber = 25, SceneEpisodeNumber = 58 };
+            var indigoLeague = new Episode { Id = 1, SeriesId = _series.Id, SeasonNumber = 1, EpisodeNumber = 24, SceneSeasonNumber = 1, SceneEpisodeNumber = 24 };
+            var horizons = new Episode { Id = 2, SeriesId = _series.Id, SeasonNumber = 20, EpisodeNumber = 24, SceneSeasonNumber = 25, SceneEpisodeNumber = 24 };
 
-            _parsedEpisodeInfo.SeriesTitle = "Pokemon Horizons The Series";
-            _parsedEpisodeInfo.EpisodeNumbers = [58];
+            _parsedEpisodeInfo = Parser.Parser.ParseTitle("Pokemon.Horizons.The.Series.S01E24.Reunion.at.the.Ancient.Castle.1080p.NF.WEB-DL.AAC2.0.H.264-VARYG");
 
             Mocker.GetMock<ISceneMappingService>()
                   .Setup(v => v.FindSceneMapping(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
                   .Returns(new SceneMapping { Title = "Pokemon Horizons The Series", SearchTerm = "Pokemon Horizons The Series", SceneSeasonNumber = 25, TvdbId = _series.TvdbId, Type = "XemService" });
 
             Mocker.GetMock<IEpisodeService>()
-                  .Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 25, 58))
+                  .Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 25, 24))
                   .Returns([horizons]);
 
             return (indigoLeague, horizons);
@@ -245,14 +244,14 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
         }
 
         [Test]
-        public void should_match_search_criteria_by_scene_numbering()
+        public void should_find_scene_numbered_episodes_in_the_database_when_the_search_criteria_hold_them()
         {
             GivenSceneNumberingSeries();
 
             Subject.Map(_parsedEpisodeInfo, _series.TvdbId, _series.TvRageId, _series.ImdbId, _series.TmdbId, _singleEpisodeSearchCriteria);
 
             Mocker.GetMock<IEpisodeService>()
-                .Verify(v => v.FindEpisodesBySceneNumbering(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never());
+                .Verify(v => v.FindEpisodesBySceneNumbering(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Once());
         }
 
         [Test]
@@ -279,33 +278,54 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
 
             remoteEpisode.Episodes.Select(e => e.Id).Should().Equal(horizons.Id);
             remoteEpisode.EpisodeRequested.Should().BeTrue();
-
-            Mocker.GetMock<IEpisodeService>()
-                .Verify(v => v.FindEpisodesBySceneNumbering(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never());
         }
 
         [Test]
-        public void should_match_a_searched_episode_by_the_season_an_offset_mapping_gives()
+        public void should_map_every_episode_sharing_a_scene_number_when_the_search_holds_one_of_them()
         {
             GivenSceneNumberingSeries();
 
-            var mapped = new Episode { Id = 2, SeriesId = _series.Id, SeasonNumber = 5, EpisodeNumber = 3, SceneSeasonNumber = 5, SceneEpisodeNumber = 3 };
+            var partOne = new Episode { Id = 1, SeriesId = _series.Id, SeasonNumber = 1, EpisodeNumber = 3, SceneSeasonNumber = 1, SceneEpisodeNumber = 3 };
+            var partTwo = new Episode { Id = 2, SeriesId = _series.Id, SeasonNumber = 1, EpisodeNumber = 4, SceneSeasonNumber = 1, SceneEpisodeNumber = 3 };
 
-            _parsedEpisodeInfo.EpisodeNumbers = [3];
+            _parsedEpisodeInfo = Parser.Parser.ParseTitle("30.Stone.S01E03.1080p.WEB-DL.H264-Sonarr");
+
+            Mocker.GetMock<IEpisodeService>()
+                  .Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 1, 3))
+                  .Returns([partOne, partTwo]);
+
+            var searchCriteria = new SingleEpisodeSearchCriteria { Series = _series, SeasonNumber = 1, EpisodeNumber = 3, Episodes = [partOne] };
+
+            var remoteEpisode = Subject.Map(_parsedEpisodeInfo, _series.TvdbId, _series.TvRageId, _series.ImdbId, _series.TmdbId, searchCriteria);
+
+            remoteEpisode.Episodes.Select(e => e.Id).Should().Equal(partOne.Id, partTwo.Id);
+            remoteEpisode.EpisodeRequested.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_map_every_episode_sharing_a_scene_number_an_offset_mapping_gives()
+        {
+            GivenSceneNumberingSeries();
+
+            var partOne = new Episode { Id = 1, SeriesId = _series.Id, SeasonNumber = 5, EpisodeNumber = 3, SceneSeasonNumber = 5, SceneEpisodeNumber = 3 };
+            var partTwo = new Episode { Id = 2, SeriesId = _series.Id, SeasonNumber = 5, EpisodeNumber = 4, SceneSeasonNumber = 5, SceneEpisodeNumber = 3 };
+
+            _parsedEpisodeInfo = Parser.Parser.ParseTitle("30.Stone.S01E03.1080p.WEB-DL.H264-Sonarr");
 
             Mocker.GetMock<ISceneMappingService>()
                   .Setup(v => v.FindSceneMapping(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
                   .Returns(new SceneMapping { Title = _series.Title, SearchTerm = _series.Title, SceneSeasonNumber = 1, SeasonNumber = 5, TvdbId = _series.TvdbId, SceneOrigin = "scene", Type = "ServicesProvider" });
 
-            var searchCriteria = new SeasonSearchCriteria { Series = _series, SeasonNumber = 1, Episodes = [mapped] };
+            Mocker.GetMock<IEpisodeService>()
+                  .Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 5, 3))
+                  .Returns([partOne, partTwo]);
+
+            var searchCriteria = new SingleEpisodeSearchCriteria { Series = _series, SeasonNumber = 1, EpisodeNumber = 3, Episodes = [partOne] };
 
             var remoteEpisode = Subject.Map(_parsedEpisodeInfo, _series.TvdbId, _series.TvRageId, _series.ImdbId, _series.TmdbId, searchCriteria);
 
-            remoteEpisode.Episodes.Select(e => e.Id).Should().Equal(mapped.Id);
+            remoteEpisode.Episodes.Select(e => e.Id).Should().Equal(partOne.Id, partTwo.Id);
             remoteEpisode.EpisodeRequested.Should().BeTrue();
-
-            Mocker.GetMock<IEpisodeService>()
-                .Verify(v => v.FindEpisodesBySceneNumbering(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never());
         }
 
         [Test]
