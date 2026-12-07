@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using FizzWare.NBuilder;
+using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Http;
@@ -277,6 +278,30 @@ namespace NzbDrone.Core.Test.Download
 
             mock2.Verify(s => s.Download(It.IsAny<RemoteEpisode>(), It.IsAny<IIndexer>()), Times.Once());
             VerifyEventPublished<EpisodeGrabbedEvent>();
+        }
+
+        [Test]
+        public void should_name_each_client_and_its_reason_when_every_client_fails()
+        {
+            var sabnzbd = WithUsenetClient();
+            sabnzbd.SetupGet(s => s.Definition).Returns(Builder<IndexerDefinition>.CreateNew().With(d => d.Id = 1).With(d => d.Name = "SABnzbd").Build());
+            sabnzbd.Setup(s => s.Download(It.IsAny<RemoteEpisode>(), It.IsAny<IIndexer>()))
+                .Callback<RemoteEpisode, IIndexer>((v, indexer) =>
+                {
+                    throw new DownloadClientRejectedReleaseException(v.Release, "SABnzbd rejected the NZB for an unknown reason");
+                });
+
+            var nzbget = WithUsenetClient();
+            nzbget.SetupGet(s => s.Definition).Returns(Builder<IndexerDefinition>.CreateNew().With(d => d.Id = 2).With(d => d.Name = "NZBGet {home}").Build());
+            nzbget.Setup(s => s.Download(It.IsAny<RemoteEpisode>(), It.IsAny<IIndexer>()))
+                .Callback<RemoteEpisode, IIndexer>((v, indexer) =>
+                {
+                    throw new DownloadClientException("Unable to connect to NZBGet. {0}", "Connection refused");
+                });
+
+            var exception = Assert.ThrowsAsync<DownloadClientUnavailableException>(async () => await Subject.DownloadReport(_parseResult, null));
+
+            exception.Message.Should().Be("All 'Usenet' download clients failed: SABnzbd: SABnzbd rejected the NZB for an unknown reason; NZBGet {home}: Unable to connect to NZBGet. Connection refused");
         }
 
         [Test]

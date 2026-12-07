@@ -415,8 +415,10 @@ function QueueRow(props: QueueRowProps) {
                 <SpinnerIconButton
                   name={icons.DOWNLOAD}
                   kind={grabError ? kinds.DANGER : kinds.DEFAULT}
-                  title={grabLabel}
-                  aria-label={grabLabel}
+                  title={grabError ?? grabLabel}
+                  aria-label={
+                    grabError ? `${grabLabel}: ${grabError}` : grabLabel
+                  }
                   isSpinning={isGrabbing}
                   onPress={handleGrabPress}
                 />

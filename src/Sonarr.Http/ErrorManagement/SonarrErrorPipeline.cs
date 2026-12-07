@@ -89,7 +89,7 @@ namespace Sonarr.Http.ErrorManagement
                 statusCode = grabFailure.StatusCode;
                 errorModel.Message = grabFailure.Message;
             }
-            else if (exception is DownloadClientUnavailableException)
+            else if (exception is DownloadClientException)
             {
                 _logger.Warn(exception, "[{0} {1}] {2}", context.Request.Method, context.Request.Path, exception.Message);
 

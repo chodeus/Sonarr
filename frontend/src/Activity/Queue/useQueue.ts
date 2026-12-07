@@ -173,8 +173,8 @@ export const useGrabQueueItem = (id: number) => {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: ['/queue'] });
       },
-      onError: () => {
-        setGrabError('Error grabbing queue item');
+      onError: (error) => {
+        setGrabError(error.statusBody?.message ?? 'Error grabbing queue item');
       },
     },
   });
