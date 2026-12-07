@@ -6,6 +6,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using NLog;
+using NzbDrone.Common.Instrumentation;
 using NzbDrone.Common.Serializer;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Download.Clients;
@@ -88,12 +89,15 @@ namespace Sonarr.Http.ErrorManagement
             {
                 statusCode = grabFailure.StatusCode;
                 errorModel.Message = grabFailure.Message;
+                errorModel.Description = CleanseLogMessage.Cleanse(exception.ToString());
             }
             else if (exception is DownloadClientException)
             {
                 _logger.Warn(exception, "[{0} {1}] {2}", context.Request.Method, context.Request.Path, exception.Message);
 
                 statusCode = HttpStatusCode.ServiceUnavailable;
+                errorModel.Message = CleanseLogMessage.Cleanse(exception.Message);
+                errorModel.Description = CleanseLogMessage.Cleanse(exception.ToString());
             }
             else
             {

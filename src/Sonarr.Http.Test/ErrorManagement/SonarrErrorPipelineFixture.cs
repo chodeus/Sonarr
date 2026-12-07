@@ -49,6 +49,13 @@ namespace Sonarr.Http.Test.ErrorManagement
 
         private static async Task<(HttpStatusCode Status, string Message)> Handle(Exception exception, string path = QueueGrabPath)
         {
+            var (status, message, _) = await HandleWithDescription(exception, path);
+
+            return (status, message);
+        }
+
+        private static async Task<(HttpStatusCode Status, string Message, string Description)> HandleWithDescription(Exception exception, string path = QueueGrabPath)
+        {
             var context = new DefaultHttpContext();
             context.Request.Method = "POST";
             context.Request.Path = path;
@@ -60,7 +67,7 @@ namespace Sonarr.Http.Test.ErrorManagement
             context.Response.Body.Position = 0;
             using var body = await JsonDocument.ParseAsync(context.Response.Body);
 
-            return ((HttpStatusCode)context.Response.StatusCode, body.RootElement.GetProperty("message").GetString());
+            return ((HttpStatusCode)context.Response.StatusCode, body.RootElement.GetProperty("message").GetString(), body.RootElement.GetProperty("description").GetString());
         }
 
         [Test]
@@ -82,7 +89,7 @@ namespace Sonarr.Http.Test.ErrorManagement
         }
 
         [Test]
-        public async Task should_name_the_indexer_when_the_release_is_no_longer_available()
+        public async Task should_blame_the_indexer_when_the_release_is_no_longer_available()
         {
             var result = await Handle(new ReleaseUnavailableException(_release, "Downloading torrent failed", new Exception("Not Found")));
 
@@ -91,7 +98,7 @@ namespace Sonarr.Http.Test.ErrorManagement
         }
 
         [Test]
-        public async Task should_name_the_indexer_when_it_answered_the_download_with_an_http_error()
+        public async Task should_blame_the_indexer_when_it_answered_the_download_with_an_http_error()
         {
             var indexerRequest = new NzbDrone.Common.Http.HttpRequest("http://indexer.example/download/1");
             var indexerError = new NzbDrone.Common.Http.HttpException(new NzbDrone.Common.Http.HttpResponse(indexerRequest, new NzbDrone.Common.Http.HttpHeader(), "", HttpStatusCode.InternalServerError));
@@ -103,7 +110,7 @@ namespace Sonarr.Http.Test.ErrorManagement
         }
 
         [Test]
-        public async Task should_name_the_indexer_when_it_could_not_be_reached()
+        public async Task should_blame_the_indexer_when_it_could_not_be_reached()
         {
             var result = await Handle(new ReleaseDownloadException(_release, "Downloading nzb failed", new WebException("The operation has timed out")));
 
@@ -112,7 +119,7 @@ namespace Sonarr.Http.Test.ErrorManagement
         }
 
         [Test]
-        public async Task should_not_name_the_indexer_when_the_download_client_did_not_add_the_torrent()
+        public async Task should_not_blame_the_indexer_when_the_download_client_did_not_add_the_torrent()
         {
             var result = await Handle(new ReleaseDownloadException(_release, "Downloading torrent failed"));
 
@@ -160,6 +167,36 @@ namespace Sonarr.Http.Test.ErrorManagement
 
             result.Should().Be((HttpStatusCode.ServiceUnavailable, "Failed to connect to qBittorrent, check your settings."));
             Logged().Should().Equal("Warn|[POST /api/v5/release] Failed to connect to qBittorrent, check your settings.");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [TestCase("apikey", "0123456789abcdef0123456789abcdef")]
+        [TestCase("ma_password", "sab-secret-password")]
+        public async Task should_remove_a_download_client_secret_from_the_answer(string parameter, string secret)
+        {
+            var request = new NzbDrone.Common.Http.HttpRequest($"http://sabnzbd:8080/api?mode=addfile&cat=tv&{parameter}={secret}") { Method = System.Net.Http.HttpMethod.Post };
+            var clientError = new NzbDrone.Common.Http.HttpException(request, new NzbDrone.Common.Http.HttpResponse(request, new NzbDrone.Common.Http.HttpHeader(), "", HttpStatusCode.Forbidden));
+            var exception = new DownloadClientUnavailableException("All '{0}' download clients failed: {1}", new DownloadClientException("Unable to connect to SABnzbd, {0}", clientError, clientError.Message), DownloadProtocol.Usenet, $"SABnzbd: Unable to connect to SABnzbd, {clientError.Message}");
+
+            var result = await HandleWithDescription(exception);
+
+            result.Status.Should().Be(HttpStatusCode.ServiceUnavailable);
+            result.Message.Should().StartWith("All 'Usenet' download clients failed: SABnzbd: Unable to connect to SABnzbd, HTTP request failed: [403:Forbidden] [POST]").And.Contain($"{parameter}=(removed)").And.NotContain(secret);
+            result.Description.Should().Contain($"{parameter}=(removed)").And.NotContain(secret);
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public async Task should_remove_a_tracker_passkey_from_the_answer_to_a_grab_failure()
+        {
+            const string passkey = "fedcba9876543210fedcba9876543210";
+            var magnet = $"magnet:?xt=urn:btih:abc&tr=http://tracker.example/announce.php?passkey={passkey}";
+
+            var result = await HandleWithDescription(new ReleaseDownloadException(_release, "Failed to parse magnetlink for episode '{0}': '{1}'", new FormatException("Invalid magnet"), "Show S01E05", magnet));
+
+            result.Status.Should().Be(HttpStatusCode.Conflict);
+            result.Message.Should().StartWith("Failed to parse magnetlink for episode 'Show S01E05': 'magnet:?xt=urn:btih:abc").And.Contain("passkey=(removed)").And.NotContain(passkey);
+            result.Description.Should().Contain("passkey=(removed)").And.NotContain(passkey);
             ExceptionVerification.ExpectedWarns(1);
         }
 

@@ -174,7 +174,9 @@ export const useGrabQueueItem = (id: number) => {
         queryClient.invalidateQueries({ queryKey: ['/queue'] });
       },
       onError: (error) => {
-        setGrabError(error.statusBody?.message ?? 'Error grabbing queue item');
+        setGrabError(
+          error.statusBody?.message ?? translate('InteractiveSearchGrabError')
+        );
       },
     },
   });

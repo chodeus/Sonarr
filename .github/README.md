@@ -12,11 +12,12 @@ An interactive search grab that failed was logged at Error and answered "Getting
   - Any other grab failure (the chosen client rejected the release, rTorrent didn't add it, a bad magnet link, an invalid NZB): 409 with its own message, logged at Warn.
 - `DownloadService` names each client and its reason when every client failed, as in "All 'Usenet' download clients failed: SABnzbd: SABnzbd rejected the NZB for an unknown reason". A grab without a chosen client, which includes every queue grab, tries each client in turn, so this is where a client's refusal reaches the user.
 - The error pipeline answers every download client error (unreachable, failed login, every client failed, none configured) with 503 and logs it at Warn, from any endpoint, instead of Fatal and 500.
-- The queue shows the server's message as the grab button's tooltip, as interactive search does, and adds it to the button's accessible name.
+- These answers leave without the secrets a download client's error can carry (a URL with its API key or password, a tracker passkey), cleansed as the log is.
+- A queue row's grab button shows the server's message as its tooltip, as interactive search does, and adds it to the button's accessible name.
 
 ## Tests
 
-- `SonarrErrorPipelineFixture` runs the real pipeline and `GrabFailure`. Each case checks the status, the message and the exact log lines from Debug up, read from an NLog memory target, so a changed level fails in a Release build too. It covers each failure above, a message that carries a release title with braces, a release-endpoint failure the pipeline doesn't log again, and an unrelated exception that still answers 500 at Fatal.
+- `SonarrErrorPipelineFixture` runs the real pipeline and `GrabFailure`. Each case checks the status, the message and the exact log lines from Debug up, read from an NLog memory target, so a changed level fails in a Release build too. It covers each failure above, a client's API key or password and a tracker passkey removed from the message and the description, a message that carries a release title with braces, a release-endpoint failure the pipeline doesn't log again, and an unrelated exception that still answers 500 at Fatal.
 - `DownloadServiceFixture` runs the real client loop with two clients that fail in different ways, one with braces in its name.
-- Removing each rule, type or level in `GrabFailure` and the pipeline fails its tests; the loop test fails without the `DownloadService` change.
+- Removing each rule, type, level or cleansing step in `GrabFailure` and the pipeline fails its tests; the loop test fails without the `DownloadService` change.
 - 22 authentication tests in `Sonarr.Http.Test` fail the same way on unmodified develop, on Warns those tests don't expect.
