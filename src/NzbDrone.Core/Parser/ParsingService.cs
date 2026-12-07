@@ -884,7 +884,8 @@ namespace NzbDrone.Core.Parser
 
                     if (searchCriteria != null)
                     {
-                        episodes = searchCriteria.Episodes.Where(e => e.SceneSeasonNumber == parsedEpisodeInfo.SeasonNumbers.FirstOrDefault(-1) &&
+                        // Must use the lookup below's season: a scene mapping can move the release's season
+                        episodes = searchCriteria.Episodes.Where(e => e.SceneSeasonNumber == mappedSeasonNumber &&
                                                                       e.SceneEpisodeNumber == episodeNumber).ToList();
                     }
 

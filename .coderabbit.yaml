@@ -1,0 +1,149 @@
+# .coderabbit.yaml — CodeRabbit review config for chodeus/Sonarr (fork of Sonarr develop/v5, C#/.NET 10 + TypeScript UI)
+# Master copy on custom. Each review branch must carry this file: CodeRabbit reads it from the PR's branch, else the central chodeus/coderabbit config (Lidarr's rules).
+language: "en-US"
+
+reviews:
+  # assertive: chill passes diffs that assertive flags with Major findings; the path rules keep style nits out
+  profile: "assertive"
+  request_changes_workflow: false
+  pre_merge_checks:
+    # off: upstream Sonarr has no docstring convention, so a coverage warning is noise
+    docstrings:
+      mode: "off"
+  auto_review:
+    enabled: true
+    drafts: false
+    # Source PRs target develop or a stacked feature branch; image-build PRs target custom, the default branch.
+    base_branches:
+      - ".*"
+
+  path_filters:
+    - "!_output/**"
+    - "!_tests/**"
+    - "!_artifacts/**"
+    - "!**/bin/**"
+    - "!**/obj/**"
+
+  path_instructions:
+    - path: "src/**/*.cs"
+      instructions: |
+        Fork of Sonarr. The image build merges each listed feature branch, at a pinned commit,
+        onto upstream develop every 3 hours, so changes must stay small and self-contained
+        against upstream: prefer
+        new types over edits to upstream files, never reformat or reorder upstream code, and
+        keep existing public constructors, interfaces and method signatures unless the change
+        needs them. StyleCop and the analyzers run with warnings as errors, so do NOT report
+        style, ordering, naming or layout nits. Review logic, correctness and security:
+
+        - Parsing and matching must fail closed: an ambiguous or partial match returns no match,
+          never a guess, because a wrong match grabs and imports the wrong file.
+        - When episodes are mapped by anything other than the parsed numbers, the
+          ParsedEpisodeInfo that travels with the release must carry the same season and
+          episode numbers: the decision engine's search specifications compare them.
+        - Culture: string comparison and case folding use invariant or ordinal forms; dates and
+          numbers parse with CultureInfo.InvariantCulture.
+        - Regex: static and compiled when reused, no catastrophic backtracking on long release
+          names.
+        - Dependency injection: flag constructor cycles. ParsingService is built by every
+          indexer, and TagService depends on the indexer factory.
+        - Database: fork-only migrations are numbered from 900 so upstream's numbers can't
+          collide.
+        - Null-safety, swallowed exceptions, and 0, "" or an empty collection treated as "unset".
+        - Lost updates: code that reads an entity, does slow work (HTTP, disk, another command)
+          and then saves the whole object overwrites anything saved meanwhile. Commands overlap
+          unless both require disk access (a series refresh runs beside a folder move). Prefer
+          saving only the fields the code owns, and a fresh read for anything acting on a path.
+        - Failure after a save: for each write, what stays saved when a later step fails or a
+          callee catches and logs an error? Is it restored, or retried to the same end state?
+        - Callers' gates: early returns, caches and flags in callers that skip the changed code.
+        - Events: a changed save path must still publish the events its handlers rely on
+          (SeriesEditedEvent and SeriesBulkEditedEvent reach different handlers).
+        - Comments: navigational or gotcha only (1-2 lines, non-obvious why), matching the
+          file's density. Flag narrative or history comments.
+
+    - path: "src/*.Test/**/*.cs"
+      instructions: |
+        NUnit tests. Review whether each assertion verifies the behaviour its name claims, tests
+        weakened to pass (over-broad matchers, removed guards, swallowed exceptions), results
+        that depend on today's date or the machine's culture, and shared state leaking between
+        cases. Parser tests should use real release names. Ignore StyleCop-style nits.
+
+        - Tests build in Release by default, where an unexpected Warn or Error doesn't fail the
+          test (LoggingTest checks only in Debug), so a test of a path that logs one must assert
+          ExceptionVerification.ExpectedWarns or ExpectedErrors.
+        - A test whose only check is a Verify on a mocked service can't catch a bug in the real
+          implementation. Where the risk is persistence, the command queue or file naming, ask
+          for one test through the real service (DbTest with the real repository).
+        - NBuilder sets an enum to its first declared value (Series.Status is Deleted) and builds
+          dates in local time: flag tests that rely on builder defaults for the state they test.
+
+    - path: "frontend/**/*.{ts,tsx}"
+      instructions: |
+        TypeScript React UI. Flag new any/unknown or unchecked casts, effects with missing or
+        unstable dependencies, 0 or "" treated as absent, and strings missing from translations.
+        Ignore formatting that ESLint and Prettier already enforce.
+
+    - path: "**/*.{csproj,props,targets}"
+      instructions: |
+        Build definition. Flag anything that disables NuGet auditing inside the projects
+        (NuGetAudit=false, narrowed NuGetAuditMode, new NuGetAuditSuppress without a reason) and
+        version bumps into a release a live advisory database flags.
+
+    - path: "{build.sh,linux-amd64.Dockerfile}"
+      instructions: |
+        Image build, on the custom branch only. build.sh merges meta.json's pr_branches, each at
+        its pinned pr_sha, onto upstream develop at sonarr_sha, checks migration numbers and
+        compiles; the Dockerfile puts the result on the hotio base image.
+
+        - A failed step must stop the build. Flag a swallowed exit status, a failure lost inside
+          a pipeline or a command substitution, and any path that leaves meta.json half updated
+          (update restores its backup on ERR).
+        - pr_branches and pr_shas are parallel space-separated lists: every edit keeps them the
+          same length and order. Only pin moves a pr_sha; the scheduled update must not.
+        - The migration check must keep failing the build when a PR migration is not above
+          upstream's newest, or when two branches share a number. Numbers compare in base 10.
+        - Branch names and meta.json values are data: quote every expansion, and flag a new
+          eval of anything but a __command value from meta.json.
+        - Dockerfile: the base stays ${UPSTREAM_IMAGE}:${UPSTREAM_TAG_SHA} from meta.json, never
+          a floating tag. Flag a remote script piped into a shell, and files left writable by
+          group or other in the app directory.
+
+    - path: "meta.json"
+      instructions: |
+        Pins for the image. The update job rewrites sonarr_sha, upstream_tag_sha and version
+        every 3 hours, so flag a hand edit to those that the PR does not explain. pr_branches
+        and pr_shas must have the same number of entries in the same order, each pr_sha a full
+        commit id on pr_repo. A changed __command value is run through eval by build.sh: review
+        it as code.
+
+    - path: "root/**"
+      instructions: |
+        s6-overlay service scripts copied into the image. The app starts through s6-setuidgid as
+        the hotio user, never as root, with umask taken from UMASK. Flag a run script that can
+        exit 0 without starting the app, and a path not built from APP_DIR or CONFIG_DIR.
+
+    - path: ".github/workflows/{build,update}.yml"
+      instructions: |
+        Image workflows on custom. build.yml runs on every push to any branch; update.yml runs
+        every 3 hours.
+
+        - In build.yml only the publish job, gated on refs/heads/custom, may hold contents: write
+          or packages: write. Branch builds stay read-only, so a Renovate update is tested
+          without being able to publish.
+        - The image pushed must be the one the image job smoke-tested, passed on as an artifact,
+          never a rebuild.
+        - A push made with the built-in token starts no workflow, so update.yml dispatches
+          build.yml itself, and the packages.txt commit carries [skip ci]. Flag a change that
+          breaks either, or that makes the two loop.
+        - A failure must reach the notify job. Flag continue-on-error on a step whose failure
+          should stop the image, and untrusted values put into `run:` through ${{ }}.
+        - New third-party actions are pinned by commit SHA.
+
+    - path: "**"
+      instructions: |
+        Applies to every file:
+        - Review correctness, security and data loss. Do not flag stylistic preferences that are
+          consistent across the file, or code the change did not touch unless the change makes
+          it wrong.
+        - A comment, log message or UI label that disagrees with what the code does is a
+          correctness finding: report it and say which side is wrong.
