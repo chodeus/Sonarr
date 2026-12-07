@@ -77,7 +77,7 @@ namespace NzbDrone.Core.Test.Download
                            .Callback<RemoteEpisode, IIndexer>((r, i) => ((TorrentInfo)r.Release).InfoHash = Hash)
                            .ThrowsAsync(refusal);
 
-            await FluentActions.Awaiting(() => Subject.DownloadReport(grabbed, null)).Should().ThrowAsync<DownloadClientRejectedReleaseException>();
+            await FluentActions.Awaiting(() => Subject.DownloadReport(grabbed, null)).Should().ThrowAsync<DownloadClientDuplicateReleaseException>();
         }
 
         private Task GivenTheClientAlreadyHasIt()
@@ -162,7 +162,7 @@ namespace NzbDrone.Core.Test.Download
             _downloadClient.Setup(c => c.Download(It.IsAny<RemoteEpisode>(), It.IsAny<IIndexer>()))
                            .ThrowsAsync(new ReleaseAlreadyInDownloadClientException(grabbed.Release, Hash, "qBittorrent already has this torrent", null));
 
-            await FluentActions.Awaiting(() => Subject.DownloadReport(grabbed, null)).Should().ThrowAsync<DownloadClientRejectedReleaseException>();
+            await FluentActions.Awaiting(() => Subject.DownloadReport(grabbed, null)).Should().ThrowAsync<DownloadClientDuplicateReleaseException>();
 
             Decide(RemoteEpisode(7, null)).Accepted.Should().BeFalse();
             Decide(RemoteEpisode(9, Hash)).Accepted.Should().BeFalse();
@@ -257,9 +257,9 @@ namespace NzbDrone.Core.Test.Download
         }
 
         [Test]
-        public async Task should_not_remember_any_other_rejection()
+        public async Task should_not_remember_a_conflict_the_client_did_not_confirm()
         {
-            await GivenRefusedByTheClient(new DownloadClientRejectedReleaseException(RemoteEpisode(7, null).Release, "QBittorrent rejected the torrent file due to a conflict"));
+            await GivenRefusedByTheClient(new DownloadClientDuplicateReleaseException(RemoteEpisode(7, null).Release, "QBittorrent rejected the torrent file due to a conflict", null));
 
             Decide(RemoteEpisode(7, null)).Accepted.Should().BeTrue();
         }

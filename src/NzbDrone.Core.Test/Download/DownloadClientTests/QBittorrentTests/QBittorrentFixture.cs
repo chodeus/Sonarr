@@ -694,15 +694,15 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.QBittorrentTests
         }
 
         [Test]
-        public void Download_should_report_any_other_conflict_as_a_plain_rejection()
+        public void Download_should_report_any_other_conflict_as_a_plain_duplicate()
         {
             GivenConflictWhenAdding(false);
 
-            Assert.ThrowsAsync<DownloadClientRejectedReleaseException>(async () => await Subject.Download(CreateRemoteEpisode(), CreateIndexer()));
+            Assert.ThrowsAsync<DownloadClientDuplicateReleaseException>(async () => await Subject.Download(CreateRemoteEpisode(), CreateIndexer()));
         }
 
         [Test]
-        public void Download_should_report_a_plain_rejection_when_the_client_cannot_be_asked()
+        public void Download_should_report_a_plain_duplicate_when_the_client_cannot_be_asked()
         {
             GivenConflictWhenAdding(true);
 
@@ -710,7 +710,7 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.QBittorrentTests
                   .Setup(s => s.IsTorrentLoaded(It.IsAny<string>(), It.IsAny<QBittorrentSettings>()))
                   .Throws(new DownloadClientException("qBittorrent is restarting"));
 
-            Assert.ThrowsAsync<DownloadClientRejectedReleaseException>(async () => await Subject.Download(CreateRemoteEpisode(), CreateIndexer()));
+            Assert.ThrowsAsync<DownloadClientDuplicateReleaseException>(async () => await Subject.Download(CreateRemoteEpisode(), CreateIndexer()));
         }
 
         private void GivenFailsWhenAdding(bool torrentLoaded)
@@ -731,12 +731,12 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.QBittorrentTests
         }
 
         [Test]
-        public void Download_should_report_a_conflict_as_a_plain_rejection_on_api_v1()
+        public void Download_should_report_a_conflict_as_a_plain_duplicate_on_api_v1()
         {
             GivenConflictWhenAdding(true);
             GivenProxySelectorApiVersion(new Version(1, 2));
 
-            Assert.ThrowsAsync<DownloadClientRejectedReleaseException>(async () => await Subject.Download(CreateRemoteEpisode(), CreateIndexer()));
+            Assert.ThrowsAsync<DownloadClientDuplicateReleaseException>(async () => await Subject.Download(CreateRemoteEpisode(), CreateIndexer()));
 
             Mocker.GetMock<IQBittorrentProxy>()
                   .Verify(s => s.IsTorrentLoaded(It.IsAny<string>(), It.IsAny<QBittorrentSettings>()), Times.Never());

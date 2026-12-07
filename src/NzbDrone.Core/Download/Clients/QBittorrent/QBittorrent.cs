@@ -107,7 +107,7 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
                     throw new ReleaseAlreadyInDownloadClientException(remoteEpisode.Release, hash, "qBittorrent already has this torrent", ex);
                 }
 
-                throw new DownloadClientRejectedReleaseException(remoteEpisode.Release, "QBittorrent rejected the magnet link due to a conflict", ex);
+                throw new DownloadClientDuplicateReleaseException(remoteEpisode.Release, "QBittorrent rejected the magnet link due to a conflict", ex);
             }
 
             if ((!addHasSetShareLimits && setShareLimits) || moveToTop || forceStart || (Settings.AddSeriesTags && remoteEpisode.Series.Tags.Count > 0))
@@ -198,7 +198,7 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
                     throw new ReleaseAlreadyInDownloadClientException(remoteEpisode.Release, hash, "qBittorrent already has this torrent", ex);
                 }
 
-                throw new DownloadClientRejectedReleaseException(remoteEpisode.Release, "QBittorrent rejected the torrent file due to a conflict", ex);
+                throw new DownloadClientDuplicateReleaseException(remoteEpisode.Release, "QBittorrent rejected the torrent file due to a conflict", ex);
             }
 
             if ((!addHasSetShareLimits && setShareLimits) || moveToTop || forceStart || (Settings.AddSeriesTags && remoteEpisode.Series.Tags.Count > 0))
@@ -260,7 +260,7 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
             return hash;
         }
 
-        // A failed check counts as no: a conflict stays a plain rejection, and a remembered one is let through
+        // A failed check counts as no: a conflict stays a plain duplicate, and a remembered one is let through
         public bool HasTorrent(string infoHash)
         {
             try
