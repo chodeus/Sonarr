@@ -273,7 +273,7 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
         {
             var (_, horizons) = GivenXemTitleForSceneSeason25();
 
-            var searchCriteria = new SeasonSearchCriteria { Series = _series, SeasonNumber = 20, Episodes = [horizons] };
+            var searchCriteria = new SeasonSearchCriteria { Series = _series, SeasonNumber = 25, Episodes = [horizons] };
 
             var remoteEpisode = Subject.Map(_parsedEpisodeInfo, _series.TvdbId, _series.TvRageId, _series.ImdbId, _series.TmdbId, searchCriteria);
 
@@ -297,11 +297,12 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
                   .Setup(v => v.FindSceneMapping(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
                   .Returns(new SceneMapping { Title = _series.Title, SearchTerm = _series.Title, SceneSeasonNumber = 1, SeasonNumber = 5, TvdbId = _series.TvdbId, SceneOrigin = "scene", Type = "ServicesProvider" });
 
-            var searchCriteria = new SeasonSearchCriteria { Series = _series, SeasonNumber = 5, Episodes = [mapped] };
+            var searchCriteria = new SeasonSearchCriteria { Series = _series, SeasonNumber = 1, Episodes = [mapped] };
 
             var remoteEpisode = Subject.Map(_parsedEpisodeInfo, _series.TvdbId, _series.TvRageId, _series.ImdbId, _series.TmdbId, searchCriteria);
 
             remoteEpisode.Episodes.Select(e => e.Id).Should().Equal(mapped.Id);
+            remoteEpisode.EpisodeRequested.Should().BeTrue();
 
             Mocker.GetMock<IEpisodeService>()
                 .Verify(v => v.FindEpisodesBySceneNumbering(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never());

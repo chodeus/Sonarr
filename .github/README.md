@@ -10,4 +10,4 @@ For a series that uses scene numbering, a scene mapping can give a release title
 
 ## Tests
 
-- `GetEpisodesFixture`: an XEM title mapped to scene season 25 in a season 1 search maps to its own episode and isn't marked as requested; in a search for its season it matches the searched episode without the database lookup. A services mapping that moves scene season 1 to 5 matches the searched episode in season 5 the same way. All three fail on unmodified develop.
+- `GetEpisodesFixture`: an XEM title mapped to scene season 25 in a season 1 search maps to its own episode and isn't marked as requested; when a search for its own season holds that episode, `Map` matches it without the database lookup. A services mapping that moves scene season 1 to 5 is matched the same way, and its episode is marked as requested. All three fail on unmodified develop.
