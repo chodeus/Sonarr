@@ -88,6 +88,13 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"tracker"":""https://xxx.yyy/announce/9pr04sg601233210IMAveQL2tyu8xyui""}")]
         [TestCase(@"tracker"":""https://xxx.yyy/announce.php?passkey=9pr04sg601233210IMAveQL2tyu8xyui""}")]
         [TestCase(@"tracker"":""http://xxx.yyy/announce.php?passkey=9pr04sg601233210IMAveQL2tyu8xyui"",""info"":""http://xxx.yyy/info?a=b""")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3a%2f%2fxxx.yyy%2fannounce.php%3fpasskey%3dmySecret")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3a%2f%2fxxx.yyy%2fannounce.php%3ftorrent_pass%3dmySecret")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce%3Fuid%3D7%26passkey%3DmySecret%26size%3D1")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fajax.php%3Faction%3Ddownload%26authkey%3DmySecret%26torrent_pass%3D01233210")]
+        [TestCase(@"https://prowlarr.yyy/1/download?link=https%3A%2F%2Findexer.yyy%2Fapi%3Ft%3Dget%26apikey%3Dab%2BmySecret%26id%3D5")]
+        [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2Fsabnzbd%3A8080%2Fapi%3Fmode%3Daddurl%26ma_username%3DmySecret%26ma_password%3D01233210")]
+        [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2Fplex%3A32400%2Flibrary%3FX-Plex-Token%3DmySecret%26X-Plex-Client-Identifier%3D01233210")]
 
         // Webhooks - Notifiarr
         [TestCase(@"https://xxx.yyy/api/v1/notification/sonarr/9pr04sg6-0123-3210-imav-eql2tyu8xyui")]
@@ -110,6 +117,7 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         }
 
         [TestCase(@"[Info] MigrationController: *** Migrating Database=sonarr-main;Host=postgres14;Username=mySecret;Password=mySecret;Port=5432;token=mySecret;Enlist=False&username=mySecret;mypassword=mySecret;mypass=shouldkeep1;test_token=mySecret;password=123%@%_@!#^#@;use_password=mySecret;get_token=shouldkeep2;usetoken=shouldkeep3;passwrd=mySecret;")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3a%2f%2fxxx.yyy%2fannounce%3fmypass%3dshouldkeep1%26get_token%3dshouldkeep2%26usetoken%3dshouldkeep3%26passkey%3dmySecret")]
         public void should_keep_message(string message)
         {
             var cleansedMessage = CleanseLogMessage.Cleanse(message);

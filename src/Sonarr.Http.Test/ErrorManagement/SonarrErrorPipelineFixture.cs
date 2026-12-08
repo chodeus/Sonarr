@@ -200,6 +200,22 @@ namespace Sonarr.Http.Test.ErrorManagement
             ExceptionVerification.ExpectedWarns(1);
         }
 
+        [TestCase("announce.php%3Ftorrent_pass%3D", "fedcba9876543210")]
+        [TestCase("announce%3Fuid%3D7%26passkey%3D", "fedcba98")]
+        public async Task should_remove_an_encoded_tracker_key_from_the_answer_when_every_download_client_failed(string announce, string secret)
+        {
+            var magnet = $"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.example%2F{announce}{secret}%26size%3D1";
+            var clientError = new DownloadClientException("Deluge failed to add magnet " + magnet);
+            var exception = new DownloadClientUnavailableException("All '{0}' download clients failed: {1}", DownloadProtocol.Torrent, $"Deluge: {clientError.Message}");
+
+            var result = await HandleWithDescription(exception);
+
+            result.Status.Should().Be(HttpStatusCode.ServiceUnavailable);
+            result.Message.Should().StartWith("All 'Torrent' download clients failed: Deluge: Deluge failed to add magnet magnet:?xt=urn:btih:abc").And.Contain("%3D(removed)%26size%3D1").And.NotContain(secret);
+            result.Description.Should().Contain("%3D(removed)%26size%3D1").And.NotContain(secret);
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
         [Test]
         public void should_answer_a_release_the_chosen_client_rejected_with_its_message()
         {
