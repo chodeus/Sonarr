@@ -918,7 +918,8 @@ namespace NzbDrone.Core.Parser
                 }
             }
 
-            return result;
+            // A scene number can cover an episode that the release's next number also finds
+            return result.DistinctBy(e => e.Id).ToList();
         }
     }
 }

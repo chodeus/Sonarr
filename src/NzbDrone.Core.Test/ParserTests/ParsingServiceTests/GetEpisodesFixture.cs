@@ -303,6 +303,32 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
         }
 
         [Test]
+        public void should_map_each_episode_once_when_a_scene_number_covers_the_next_number_in_the_release()
+        {
+            GivenSceneNumberingSeries();
+
+            var partOne = new Episode { Id = 1, SeriesId = _series.Id, SeasonNumber = 1, EpisodeNumber = 3, SceneSeasonNumber = 1, SceneEpisodeNumber = 3 };
+            var partTwo = new Episode { Id = 2, SeriesId = _series.Id, SeasonNumber = 1, EpisodeNumber = 4, SceneSeasonNumber = 1, SceneEpisodeNumber = 3 };
+
+            _parsedEpisodeInfo = Parser.Parser.ParseTitle("30.Stone.S01E03E04.1080p.WEB-DL.H264-Sonarr");
+
+            Mocker.GetMock<IEpisodeService>()
+                  .Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 1, 3))
+                  .Returns([partOne, partTwo]);
+
+            Mocker.GetMock<IEpisodeService>()
+                  .Setup(s => s.FindEpisode(_series.Id, 1, 4))
+                  .Returns(partTwo);
+
+            var searchCriteria = new SingleEpisodeSearchCriteria { Series = _series, SeasonNumber = 1, EpisodeNumber = 3, Episodes = [partOne] };
+
+            var remoteEpisode = Subject.Map(_parsedEpisodeInfo, _series.TvdbId, _series.TvRageId, _series.ImdbId, _series.TmdbId, searchCriteria);
+
+            remoteEpisode.ParsedEpisodeInfo.EpisodeNumbers.Should().Equal(3, 4);
+            remoteEpisode.Episodes.Select(e => e.Id).Should().Equal(partOne.Id, partTwo.Id);
+        }
+
+        [Test]
         public void should_map_every_episode_sharing_a_scene_number_an_offset_mapping_gives()
         {
             GivenSceneNumberingSeries();
