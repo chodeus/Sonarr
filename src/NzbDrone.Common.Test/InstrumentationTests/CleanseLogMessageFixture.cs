@@ -1,4 +1,6 @@
 using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using FluentAssertions;
 using NLog;
 using NUnit.Framework;
@@ -185,6 +187,17 @@ namespace NzbDrone.Common.Test.InstrumentationTests
             var cleansedMessage = CleanseLogMessage.Cleanse(message);
 
             cleansedMessage.Should().NotContain("timed out");
+        }
+
+        [Test]
+        public void should_build_every_case_insensitive_rule_culture_invariant()
+        {
+            // IgnoreCase follows the culture a rule is built under: under tr-TR, "APIKEY" and "Identifier" miss their lower-case keys
+            var rules = (Regex[])typeof(CleanseLogMessage).GetField("CleansingRules", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+
+            rules.Where(r => r.Options.HasFlag(RegexOptions.IgnoreCase))
+                 .Should().NotBeEmpty()
+                 .And.OnlyContain(r => r.Options.HasFlag(RegexOptions.CultureInvariant));
         }
     }
 }
