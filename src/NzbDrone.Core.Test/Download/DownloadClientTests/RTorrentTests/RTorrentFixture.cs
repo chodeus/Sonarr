@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
+using NzbDrone.Common.Http;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.Clients.RTorrent;
 using NzbDrone.Core.MediaFiles.TorrentInfo;
@@ -121,6 +123,26 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.RTorrentTests
             var id = await Subject.Download(remoteEpisode, CreateIndexer());
 
             id.Should().NotBeNullOrEmpty();
+        }
+
+        [Test]
+        public void MarkItemAsImported_should_fail_when_rtorrent_cannot_be_reached()
+        {
+            Subject.Definition.Settings.As<RTorrentSettings>().TvImportedCategory = "sonarr-imported";
+
+            var proxy = new RTorrentProxy(Mocker.Resolve<IHttpClient>());
+
+            Mocker.GetMock<IRTorrentProxy>()
+                  .Setup(s => s.SetTorrentLabel(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<RTorrentSettings>()))
+                  .Callback<string, string, RTorrentSettings>(proxy.SetTorrentLabel);
+
+            Mocker.GetMock<IHttpClient>()
+                  .Setup(s => s.Execute(It.IsAny<HttpRequest>()))
+                  .Throws(new WebException("Connection refused", WebExceptionStatus.ConnectFailure));
+
+            var exception = Assert.Catch(() => Subject.MarkItemAsImported(new DownloadClientItem { DownloadId = "HASH", Title = _title }));
+
+            exception.Message.Should().Be("Connection refused");
         }
     }
 }

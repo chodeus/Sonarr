@@ -52,17 +52,7 @@ namespace NzbDrone.Core.Download.Clients.RTorrent
             if (Settings.TvImportedCategory.IsNotNullOrWhiteSpace() &&
                 Settings.TvImportedCategory != Settings.TvCategory)
             {
-                try
-                {
-                    _proxy.SetTorrentLabel(downloadClientItem.DownloadId.ToLower(), Settings.TvImportedCategory, Settings);
-                }
-                catch (Exception ex)
-                {
-                    _logger.Warn(ex,
-                        "Failed to set torrent post-import label \"{0}\" for {1} in rTorrent. Does the label exist?",
-                        Settings.TvImportedCategory,
-                        downloadClientItem.Title);
-                }
+                _proxy.SetTorrentLabel(downloadClientItem.DownloadId.ToLower(), Settings.TvImportedCategory, Settings);
             }
 
             // Set post-import view

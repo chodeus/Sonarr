@@ -64,7 +64,7 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
                 {
                     Proxy.SetTorrentLabel(downloadClientItem.DownloadId.ToLower(), Settings.TvImportedCategory, Settings);
                 }
-                catch (DownloadClientException)
+                catch (DownloadClientException ex) when (ex.InnerException is HttpException httpException && httpException.Response.StatusCode is HttpStatusCode.Conflict)
                 {
                     _logger.Warn("Failed to set post-import torrent label \"{0}\" for {1} in qBittorrent. Does the label exist?",
                         Settings.TvImportedCategory,

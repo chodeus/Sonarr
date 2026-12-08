@@ -210,18 +210,15 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
             {
                 ProcessRequest(setCategoryRequest, settings);
             }
-            catch (DownloadClientException ex)
+            catch (DownloadClientException ex) when (ex.InnerException is HttpException httpException && httpException.Response.StatusCode == HttpStatusCode.NotFound)
             {
                 // if setCategory fails due to method not being found, then try older setLabel command for qBittorrent < v.3.3.5
-                if (ex.InnerException is HttpException httpException && httpException.Response.StatusCode == HttpStatusCode.NotFound)
-                {
-                    var setLabelRequest = BuildRequest(settings).Resource("/command/setLabel")
-                                                                .Post()
-                                                                .AddFormParameter("hashes", hash)
-                                                                .AddFormParameter("label", label);
+                var setLabelRequest = BuildRequest(settings).Resource("/command/setLabel")
+                                                            .Post()
+                                                            .AddFormParameter("hashes", hash)
+                                                            .AddFormParameter("label", label);
 
-                    ProcessRequest(setLabelRequest, settings);
-                }
+                ProcessRequest(setLabelRequest, settings);
             }
         }
 

@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
+using NLog;
 using NUnit.Framework;
+using NzbDrone.Common.Cache;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Http;
 using NzbDrone.Core.Download;
@@ -1407,6 +1410,77 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.QBittorrentTests
 
             Mocker.GetMock<IQBittorrentProxySelector>()
                   .Verify(v => v.GetProxy(It.IsAny<QBittorrentSettings>(), true), Times.Once());
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        public void MarkItemAsImported_should_fail_when_qbittorrent_drops_the_category_request(int apiVersion)
+        {
+            GivenRealProxy(apiVersion);
+            GivenCategoryRequestFails(_ => new WebException("Connection refused", WebExceptionStatus.ConnectFailure));
+
+            var exception = Assert.Throws<DownloadClientException>(() => Subject.MarkItemAsImported(new DownloadClientItem { DownloadId = "HASH", Title = _title }));
+
+            exception.Message.Should().Be("Failed to connect to qBittorrent, please check your settings.");
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        public void MarkItemAsImported_should_warn_and_go_on_when_qbittorrent_has_no_such_category(int apiVersion)
+        {
+            GivenRealProxy(apiVersion);
+            GivenCategoryRequestFails(request => new HttpException(new HttpResponse(request, new HttpHeader(), string.Empty, HttpStatusCode.Conflict)));
+
+            Subject.MarkItemAsImported(new DownloadClientItem { DownloadId = "HASH", Title = _title });
+
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void MarkItemAsImported_should_set_the_label_when_old_qbittorrent_has_no_categories()
+        {
+            GivenRealProxy(1);
+            var requests = GivenCategoryRequestFails(request => new HttpException(new HttpResponse(request, new HttpHeader(), string.Empty, HttpStatusCode.NotFound)));
+
+            Subject.MarkItemAsImported(new DownloadClientItem { DownloadId = "HASH", Title = _title });
+
+            requests.Select(r => r.Url.Path).Should().EndWith("/command/setLabel");
+        }
+
+        private void GivenRealProxy(int apiVersion)
+        {
+            var httpClient = Mocker.Resolve<IHttpClient>();
+            var logger = Mocker.Resolve<Logger>();
+            IQBittorrentProxy proxy = apiVersion == 1
+                ? new QBittorrentProxyV1(httpClient, new CacheManager(), logger)
+                : new QBittorrentProxyV2(httpClient, new CacheManager(), logger);
+
+            Mocker.GetMock<IQBittorrentProxySelector>()
+                  .Setup(s => s.GetProxy(It.IsAny<QBittorrentSettings>(), It.IsAny<bool>()))
+                  .Returns(proxy);
+        }
+
+        private List<HttpRequest> GivenCategoryRequestFails(Func<HttpRequest, Exception> failure)
+        {
+            Subject.Definition.Settings.As<QBittorrentSettings>().TvImportedCategory = "tv-imported";
+
+            var requests = new List<HttpRequest>();
+
+            Mocker.GetMock<IHttpClient>()
+                  .Setup(s => s.Execute(It.IsAny<HttpRequest>()))
+                  .Returns<HttpRequest>(request =>
+                  {
+                      requests.Add(request);
+
+                      if (request.Url.Path.EndsWith("setCategory"))
+                      {
+                          throw failure(request);
+                      }
+
+                      return new HttpResponse(request, new HttpHeader(), "Ok.");
+                  });
+
+            return requests;
         }
     }
 }
