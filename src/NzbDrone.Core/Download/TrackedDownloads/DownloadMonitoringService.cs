@@ -30,6 +30,7 @@ namespace NzbDrone.Core.Download.TrackedDownloads
         private readonly IFailedDownloadService _failedDownloadService;
         private readonly ICompletedDownloadService _completedDownloadService;
         private readonly ITrackedDownloadService _trackedDownloadService;
+        private readonly IMarkAsImportedService _markAsImportedService;
         private readonly Logger _logger;
         private readonly Debouncer _refreshDebounce;
 
@@ -41,6 +42,7 @@ namespace NzbDrone.Core.Download.TrackedDownloads
                                          IFailedDownloadService failedDownloadService,
                                          ICompletedDownloadService completedDownloadService,
                                          ITrackedDownloadService trackedDownloadService,
+                                         IMarkAsImportedService markAsImportedService,
                                          Logger logger)
         {
             _downloadClientStatusService = downloadClientStatusService;
@@ -51,6 +53,7 @@ namespace NzbDrone.Core.Download.TrackedDownloads
             _failedDownloadService = failedDownloadService;
             _completedDownloadService = completedDownloadService;
             _trackedDownloadService = trackedDownloadService;
+            _markAsImportedService = markAsImportedService;
             _logger = logger;
 
             _refreshDebounce = new Debouncer(QueueRefresh, TimeSpan.FromSeconds(5));
@@ -91,10 +94,12 @@ namespace NzbDrone.Core.Download.TrackedDownloads
         {
             var downloadClientItems = new List<DownloadClientItem>();
             var trackedDownloads = new List<TrackedDownload>();
+            var answered = false;
 
             try
             {
                 downloadClientItems = downloadClient.GetItems().ToList();
+                answered = true;
 
                 _downloadClientStatusService.RecordSuccess(downloadClient.Definition.Id);
                 _trackedDownloadService.StopTrackingMissing(downloadClient.Definition.Id, downloadClientItems.Select(i => i.DownloadId).ToList());
@@ -111,6 +116,12 @@ namespace NzbDrone.Core.Download.TrackedDownloads
             {
                 var item = ProcessClientItem(downloadClient, downloadItem);
                 trackedDownloads.AddIfNotNull(item);
+            }
+
+            // Outside the try: a failed retry isn't a failed refresh of this client.
+            if (answered)
+            {
+                _markAsImportedService.RetryFailed(downloadClient);
             }
 
             return trackedDownloads;

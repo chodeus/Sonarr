@@ -1,19 +1,20 @@
-# Fixed: A category change the download client never made is no longer reported as made
+# Fixed: A category change that failed after import is tried again
 
-Part of the [custom Sonarr image](https://github.com/chodeus/Sonarr/tree/custom) (`ghcr.io/chodeus/sonarr:custom`), which merges this branch into `develop`. Reviewed in [#19](https://github.com/chodeus/Sonarr/pull/19).
+Part of the [custom Sonarr image](https://github.com/chodeus/Sonarr/tree/custom) (`ghcr.io/chodeus/sonarr:custom`), which merges this branch into `develop`. Reviewed in [#20](https://github.com/chodeus/Sonarr/pull/20), stacked on [#19](https://github.com/chodeus/Sonarr/pull/19).
 
-After an import, Sonarr moves a torrent to the client's post-import category. qBittorrent, rTorrent and Transmission caught every failure of that move and logged a warning: qBittorrent and rTorrent asked "Does the label exist?" even when the client couldn't be reached. So the queue's "Change category" action stopped tracking the download and reported success, though the client never changed it. qBittorrent's API v1 proxy went further: any failure other than a missing `setCategory` was dropped without a word.
+After an import, Sonarr moves a torrent to the client's post-import category (a label in some clients, tags in Flood). When that change failed, Sonarr logged it once and never tried again: the torrent stayed in the category Sonarr watches, hidden from the queue as imported. [#19](https://github.com/chodeus/Sonarr/pull/19) made qBittorrent, rTorrent and Transmission report the failure instead of hiding it.
 
 ## Changes
 
-- qBittorrent's failures reach the caller. When it refuses the category (409, which it answers for a category it doesn't have), the error says so: "qBittorrent refused to set category "tv-imported". Check that the category exists in qBittorrent." Before, that case logged "Does the label exist?" and reported success too.
-- Deluge's catch went in [#16](https://github.com/chodeus/Sonarr/pull/16); uTorrent and Flood never had one.
-- qBittorrent's API v1 proxy falls back to `setLabel` only when `setCategory` doesn't exist (404), as before, and lets every other failure through.
-- rTorrent and Transmission no longer catch a failed label change. Their labels are free text, so any failure is a real one. rTorrent pushes its post-import view before the label, so a failed label change no longer skips the view, which keeps its own warning. Transmission removes the category's label before adding the post-import one: labels match ignoring case, so with a category and a post-import category that differ only by case, it sent no label at all.
-- The queue's "Change category" action now answers with the client's error and keeps the download in the queue. Removing several downloads at once still stops at the first one that fails, as it already did when a client couldn't remove one. After an automatic import, `DownloadEventHub` logs the failure as an error with the client's message.
+- A failed post-import change is tried again each time its download client answers a queue refresh, up to 5 times. The first failure and each failed retry log a warning; the 5th failed retry logs an error naming the download and the client: "Set its post-import category or tags in … by hand." A retry that works logs "Marked … as imported in … on retry n".
+- A refresh the client doesn't answer neither retries nor uses up a retry, and another client's refresh leaves it alone. A download its client no longer lists (removed, or moved by hand) or that was grabbed again is dropped from the retries. A later import that marks the download ends its retries.
+- `MarkAsImportedService` owns marking a download as imported: `DownloadEventHub` hands it each completed import, and `DownloadMonitoringService` asks it to retry after each client answers.
+
+## Limits
+
+- The retries are kept in memory. A Sonarr restart before they work forgets them, and the torrent then stays in its category until changed by hand.
 
 ## Tests
 
-- `QBittorrentFixture` runs the real API v1 and v2 proxies, with only `IHttpClient` stubbed. A lost connection on the category request fails with qBittorrent's message, and a 409 fails naming the category. On API v1, a 404 sends `setLabel`.
-- `RTorrentFixture` and `TransmissionFixture` run their real proxies: a lost connection on the label change fails with the client's message, and rTorrent sends the view request before the label and still sets the label when the view fails. Transmission keeps the post-import label when it differs from the category only by case.
-- Restoring each client's catch, the API v1 catch-all, another status in either filter, rTorrent's label-first order, the view's catch, or Transmission's add-then-remove order fails its cases.
+- `MarkAsImportedRetryFixture` runs the real `DownloadEventHub`, `MarkAsImportedService`, `TrackedDownloadService` and `DownloadMonitoringService` refresh, with only the download clients stubbed, and checks each log line word for word. A failed mark is retried when the client next answers; 5 failed retries end with the error and no 6th try; a refresh the client doesn't answer doesn't retry, and the other client's refresh doesn't either; a download no longer listed, or grabbed again, is dropped; a later import ends the retries; a client that can't mark downloads (Usenet clients) is never retried.
+- Removing each rule fails its case: recording the failure, matching the client, the answered check, the Imported check, dropping a download no longer tracked, ending the retries on a later mark, counting retries and their limit, forgetting after a retry works or after the last one, and the not-supported case.
