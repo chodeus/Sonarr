@@ -54,12 +54,14 @@ namespace NzbDrone.Core.Download.Clients.Transmission
                 }
 
                 var labels = torrent.Labels.ToHashSet(StringComparer.InvariantCultureIgnoreCase);
-                labels.Add(Settings.TvImportedCategory);
 
+                // Remove before adding: labels match ignoring case, so a category that differs only by case would remove the new label
                 if (Settings.TvCategory.IsNotNullOrWhiteSpace())
                 {
                     labels.Remove(Settings.TvCategory);
                 }
+
+                labels.Add(Settings.TvImportedCategory);
 
                 _proxy.SetTorrentLabels(hash, labels, Settings);
             }

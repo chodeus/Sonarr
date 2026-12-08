@@ -9,8 +9,10 @@ using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Http;
 using NzbDrone.Core.Download;
+using NzbDrone.Core.Download.Clients;
 using NzbDrone.Core.Download.Clients.RTorrent;
 using NzbDrone.Core.MediaFiles.TorrentInfo;
+using NzbDrone.Test.Common;
 
 namespace NzbDrone.Core.Test.Download.DownloadClientTests.RTorrentTests
 {
@@ -163,6 +165,22 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.RTorrentTests
 
             exception.Message.Should().Be("Connection refused");
             methods.Should().Equal("d.views.push_back_unique", "d.custom1.set");
+        }
+
+        [Test]
+        public void MarkItemAsImported_should_set_the_label_when_rtorrent_refuses_the_view()
+        {
+            Subject.Definition.Settings.As<RTorrentSettings>().TvImportedCategory = "sonarr-imported";
+
+            Mocker.GetMock<IRTorrentProxy>()
+                  .Setup(s => s.PushTorrentUniqueView(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<RTorrentSettings>()))
+                  .Throws(new DownloadClientException("rTorrent returned error code -501: Unsupported target type found."));
+
+            Subject.MarkItemAsImported(new DownloadClientItem { DownloadId = "HASH", Title = _title });
+
+            Mocker.GetMock<IRTorrentProxy>()
+                  .Verify(v => v.SetTorrentLabel("hash", "sonarr-imported", It.IsAny<RTorrentSettings>()), Times.Once());
+            ExceptionVerification.ExpectedWarns(1);
         }
     }
 }
