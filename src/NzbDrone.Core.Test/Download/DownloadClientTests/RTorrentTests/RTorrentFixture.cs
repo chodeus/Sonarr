@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Text;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
@@ -126,7 +128,7 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.RTorrentTests
         }
 
         [Test]
-        public void MarkItemAsImported_should_fail_when_rtorrent_cannot_be_reached()
+        public void MarkItemAsImported_should_push_the_view_and_fail_when_rtorrent_drops_the_label_request()
         {
             Subject.Definition.Settings.As<RTorrentSettings>().TvImportedCategory = "sonarr-imported";
 
@@ -136,13 +138,31 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.RTorrentTests
                   .Setup(s => s.SetTorrentLabel(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<RTorrentSettings>()))
                   .Callback<string, string, RTorrentSettings>(proxy.SetTorrentLabel);
 
+            Mocker.GetMock<IRTorrentProxy>()
+                  .Setup(s => s.PushTorrentUniqueView(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<RTorrentSettings>()))
+                  .Callback<string, string, RTorrentSettings>(proxy.PushTorrentUniqueView);
+
+            var methods = new List<string>();
+
             Mocker.GetMock<IHttpClient>()
                   .Setup(s => s.Execute(It.IsAny<HttpRequest>()))
-                  .Throws(new WebException("Connection refused", WebExceptionStatus.ConnectFailure));
+                  .Returns<HttpRequest>(request =>
+                  {
+                      var method = XDocument.Parse(Encoding.UTF8.GetString(request.ContentData)).Descendants("methodName").Single().Value;
+                      methods.Add(method);
+
+                      if (method == "d.custom1.set")
+                      {
+                          throw new WebException("Connection refused", WebExceptionStatus.ConnectFailure);
+                      }
+
+                      return new HttpResponse(request, new HttpHeader(), "<?xml version=\"1.0\"?><methodResponse><params><param><value><i4>0</i4></value></param></params></methodResponse>");
+                  });
 
             var exception = Assert.Catch(() => Subject.MarkItemAsImported(new DownloadClientItem { DownloadId = "HASH", Title = _title }));
 
             exception.Message.Should().Be("Connection refused");
+            methods.Should().Equal("d.views.push_back_unique", "d.custom1.set");
         }
     }
 }

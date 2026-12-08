@@ -48,14 +48,7 @@ namespace NzbDrone.Core.Download.Clients.RTorrent
 
         public override void MarkItemAsImported(DownloadClientItem downloadClientItem)
         {
-            // Set post-import label
-            if (Settings.TvImportedCategory.IsNotNullOrWhiteSpace() &&
-                Settings.TvImportedCategory != Settings.TvCategory)
-            {
-                _proxy.SetTorrentLabel(downloadClientItem.DownloadId.ToLower(), Settings.TvImportedCategory, Settings);
-            }
-
-            // Set post-import view
+            // Set post-import view first: a failed label change throws
             try
             {
                 _proxy.PushTorrentUniqueView(downloadClientItem.DownloadId.ToLower(), _imported_view, Settings);
@@ -66,6 +59,13 @@ namespace NzbDrone.Core.Download.Clients.RTorrent
                     "Failed to set torrent post-import view \"{0}\" for {1} in rTorrent.",
                     _imported_view,
                     downloadClientItem.Title);
+            }
+
+            // Set post-import label
+            if (Settings.TvImportedCategory.IsNotNullOrWhiteSpace() &&
+                Settings.TvImportedCategory != Settings.TvCategory)
+            {
+                _proxy.SetTorrentLabel(downloadClientItem.DownloadId.ToLower(), Settings.TvImportedCategory, Settings);
             }
         }
 

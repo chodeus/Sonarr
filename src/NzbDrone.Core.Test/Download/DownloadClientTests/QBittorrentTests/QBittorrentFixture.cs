@@ -1424,16 +1424,15 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.QBittorrentTests
             exception.Message.Should().Be("Failed to connect to qBittorrent, please check your settings.");
         }
 
-        [TestCase(1)]
-        [TestCase(2)]
-        public void MarkItemAsImported_should_warn_and_go_on_when_qbittorrent_has_no_such_category(int apiVersion)
+        [Test]
+        public void MarkItemAsImported_should_name_the_category_when_qbittorrent_refuses_it()
         {
-            GivenRealProxy(apiVersion);
+            GivenRealProxy(2);
             GivenCategoryRequestFails(request => new HttpException(new HttpResponse(request, new HttpHeader(), string.Empty, HttpStatusCode.Conflict)));
 
-            Subject.MarkItemAsImported(new DownloadClientItem { DownloadId = "HASH", Title = _title });
+            var exception = Assert.Throws<DownloadClientException>(() => Subject.MarkItemAsImported(new DownloadClientItem { DownloadId = "HASH", Title = _title }));
 
-            ExceptionVerification.ExpectedWarns(1);
+            exception.Message.Should().Be("qBittorrent refused to set category \"tv-imported\". Check that the category exists in qBittorrent.");
         }
 
         [Test]
