@@ -16,9 +16,9 @@ namespace NzbDrone.Common.Instrumentation
         private static readonly Regex[] CleansingRules =
         {
             // Userinfo, before the query rules can take its @: user and password both go, plain (or JSON-escaped) or percent-encoded;
-            // each stops where the host's path, query or fragment would start
-            new(@"(?<=://|:\\/\\/)(?<secret>[^/?#@\s""]+)@", RegexOptions.Compiled, MatchTimeout),
-            new(@"(?<=%3a%2f%2f)(?<secret>(?:[^&""\s%/?#]|%(?!40|2f|3f|23)[0-9a-f]{2})+)%40", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
+            // each runs to the last @ before the host's path, query or fragment would start
+            new(@"(?<=://|:\\/\\/)(?<secret>[^/?#\s""]+)@", RegexOptions.Compiled, MatchTimeout),
+            new(@"(?<=%3a%2f%2f)(?<secret>(?:[^&""\s%/?#]|%(?!2f|3f|23)[0-9a-f]{2})+)%40", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
 
             // Url
             new(@"(?<=\?|&|\\u0026)(apikey|token|passkey|auth|authkey|user|uid|api|[a-z_]*apikey|account|passwd)=(?<secret>[^&=""]+?)(?=[ ""&=]|\\u0026|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
@@ -31,8 +31,13 @@ namespace NzbDrone.Common.Instrumentation
             new(@"\b(\w*)?(_?(?<!use|get_)token|username|passwo?rd)=(?<secret>[^&=]+?)(?= |&|$|;)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
             new(@"-hd.me/torrent/[a-z0-9-]\.[0-9]+\.(?<secret>[0-9a-z]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
 
-            // Percent-encoded query (a magnet's tr): the generic query rules' keys, not the site-specific ones; the value runs to an encoded &, keeping encoded characters
-            new(@"(?<=%3f|%26)(apikey|token|passkey|auth|authkey|user|uid|api|[a-z_]*apikey|account|passwd|torrent_pass|[a-z0-9_.-]*?(?:username|password)|x-plex-token|x-plex-client-identifier)%3d(?<secret>(?:[^&""\s%]|%(?!26)[0-9a-f]{2})+)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
+            // Download client session IDs, in a query (raw or encoded) or their login's JSON: Download Station's _sid (sid in JSON), NzbVortex's sessionid
+            new(@"(?<=\?|&|%3f|%26)(_sid|sessionid)(?:=|%3d)(?<secret>[^&=""\s%]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
+            new(@"""(sid|sessionid)""\s*:\s*""(?<secret>[^""]+)""", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
+
+            // Percent-encoded query (a magnet's tr), its ? or & encoded or raw: the generic query rules' keys, not the site-specific ones;
+            // the value runs to an & (encoded or raw), keeping encoded characters
+            new(@"(?<=%3f|%26|\?|&)(apikey|token|passkey|auth|authkey|user|uid|api|[a-z_]*apikey|account|passwd|torrent_pass|[a-z0-9_.-]*?(?:username|password)|x-plex-token|x-plex-client-identifier)%3d(?<secret>(?:[^&""\s%]|%(?!26)[0-9a-f]{2})+)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
 
             // Trackers Announce Keys; Designed for Qbit Json; should work for all in theory
             new(@"announce(\.php)?(/|%2f|%3fpasskey%3d)(?<secret>[a-z0-9]{16,})|(?:(?<![a-z0-9])|(?<=%2f))(?<secret>[a-z0-9]{16,})(/|%2f)announce", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),

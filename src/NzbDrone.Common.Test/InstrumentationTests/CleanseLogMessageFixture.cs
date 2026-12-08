@@ -60,6 +60,13 @@ namespace NzbDrone.Common.Test.InstrumentationTests
 
         // Download Station
         [TestCase(@"webapi/entry.cgi?api=(removed)&version=2&method=login&account=01233210&passwd=mySecret&format=sid&session=DownloadStation")]
+        [TestCase(@"HTTP request failed: [500:InternalServerError] [GET] at [http://127.0.0.1:5000/webapi/entry.cgi?_sid=mySecret&api=SYNO.DownloadStation2.Task&version=2&method=create]")]
+        [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2F127.0.0.1%3A5000%2Fwebapi%2Fentry.cgi%3F_sid%3DmySecret%26api%3DSYNO.DownloadStation2.Task")]
+        [TestCase(@"Response content (64 bytes): {""data"":{""is_portal_port"":false,""sid"":""mySecret""},""success"":true}")]
+
+        // NzbVortex
+        [TestCase(@"HTTP request failed: [500:InternalServerError] [GET] at [http://127.0.0.1:4321/api/nzb/add?sessionid=mySecret&name=Show]")]
+        [TestCase(@"Response content (52 bytes): {""loginResult"":""successful"",""sessionID"":""mySecret""}")]
 
         // BroadcastheNet
         [TestCase(@"method: ""getTorrents"", ""params"": [ ""mySecret"",")]
@@ -104,6 +111,10 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"""DownloadURL"":""https:\/\/mySecret:01233210@xxx.yyy\/announce""")]
         [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2FmySecret%3A01233210%26token%3Dx%40xxx.yyy%2Fannounce")]
         [TestCase(@"Unable to connect to tracker http://mySecret:01233210&token=x@xxx.yyy/announce")]
+        [TestCase(@"Unable to connect to tracker http://user:01233210@mySecret@localhost/announce")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=http%3A%2F%2Fuser%3A01233210%40mySecret%40xxx.yyy%2Fannounce")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce?passkey%3DmySecret%26size%3D1")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce?uid%3D7&passkey%3DmySecret")]
 
         // Webhooks - Notifiarr
         [TestCase(@"https://xxx.yyy/api/v1/notification/sonarr/9pr04sg6-0123-3210-imav-eql2tyu8xyui")]
