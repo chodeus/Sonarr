@@ -9,6 +9,7 @@ import { filterBuilderValueTypes } from 'Helpers/Props';
 import Queue from 'typings/Queue';
 import getQueryString from 'Utilities/Fetch/getQueryString';
 import findSelectedFilters from 'Utilities/Filter/findSelectedFilters';
+import getErrorMessage from 'Utilities/Object/getErrorMessage';
 import translate from 'Utilities/String/translate';
 import { useQueueOptions } from './queueOptionsStore';
 
@@ -175,7 +176,7 @@ export const useGrabQueueItem = (id: number) => {
       },
       onError: (error) => {
         setGrabError(
-          error.statusBody?.message ?? translate('InteractiveSearchGrabError')
+          getErrorMessage(error, translate('InteractiveSearchGrabError'))
         );
       },
     },
