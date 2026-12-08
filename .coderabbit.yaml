@@ -38,8 +38,10 @@ reviews:
         - Parsing and matching must fail closed: an ambiguous or partial match returns no match,
           never a guess, because a wrong match grabs and imports the wrong file.
         - When episodes are mapped by anything other than the parsed numbers, the
-          ParsedEpisodeInfo that travels with the release must carry the same season and
-          episode numbers: the decision engine's search specifications compare them.
+          ParsedEpisodeInfo that travels with the release must carry numbers in the numbering
+          the search sends: the decision engine's search specifications compare the two. For a
+          title match that is the matched episode's season and number; under scene numbering it
+          stays the release's scene numbers, and one scene number can resolve to several episodes.
         - Culture: string comparison and case folding use invariant or ordinal forms; dates and
           numbers parse with CultureInfo.InvariantCulture.
         - Regex: static and compiled when reused, no catastrophic backtracking on long release
