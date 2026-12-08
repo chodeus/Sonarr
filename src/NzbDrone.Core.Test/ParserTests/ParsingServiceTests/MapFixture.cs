@@ -59,6 +59,8 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
                   .Setup(v => v.FindSceneMappings(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<IEnumerable<int>>()))
                   .Returns(new Dictionary<int, SceneMapping>());
 
+            Mocker.GetMock<ISceneMappingService>().UseRealXemSeasonRule();
+
             Mocker.GetMock<IEpisodeService>()
                   .Setup(s => s.GetEpisodeBySeries(It.IsAny<int>()))
                   .Returns(new List<Episode>());
@@ -368,10 +370,6 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
             Mocker.GetMock<ISceneMappingService>()
                 .Setup(s => s.FindSceneMapping(_parsedEpisodeInfo.SeriesTitle, _parsedEpisodeInfo.ReleaseTitle, _parsedEpisodeInfo.SeasonNumbers.First()))
                 .Returns(sceneMapping);
-
-            Mocker.GetMock<ISceneMappingService>()
-                .Setup(s => s.MapReleaseSeasonNumber(sceneMapping, 1))
-                .Returns(2);
 
             var result = Subject.Map(_parsedEpisodeInfo, _series);
 

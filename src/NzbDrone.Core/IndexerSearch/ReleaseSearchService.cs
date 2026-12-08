@@ -348,7 +348,7 @@ namespace NzbDrone.Core.IndexerSearch
             }
         }
 
-        // Releases number a season title from S01 (ParsingService.MapSeasonNumber, official order only); anime queries it without a season
+        // A season title's own season for this scene season (SceneMappingService.GetReleaseSeasonNumber); standard series in official order only, as anime queries it without a season
         private int? GetTitleReleaseSeasonNumber(Series series, SceneMapping sceneMapping, bool isSeasonTitle)
         {
             if (!isSeasonTitle || series.SeriesType != SeriesTypes.Standard || series.SeasonType != SeasonType.Official)

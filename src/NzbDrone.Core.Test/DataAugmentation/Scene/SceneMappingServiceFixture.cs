@@ -462,15 +462,27 @@ namespace NzbDrone.Core.Test.DataAugmentation.Scene
         }
 
         [Test]
-        public void should_keep_the_release_seasons_of_a_title_that_starts_at_scene_season_1()
+        public void should_keep_the_release_seasons_of_a_title_under_scene_seasons_from_1()
         {
+            var season1 = XemName(1);
             var season2 = XemName(2);
 
-            Mocker.GetMock<ISceneMappingRepository>().Setup(c => c.All()).Returns([season2, XemName(1)]);
+            Mocker.GetMock<ISceneMappingRepository>().Setup(c => c.All()).Returns([season2, season1]);
 
-            Subject.GetReleaseSeasonNumber(season2).Should().BeNull();
-            Subject.MapReleaseSeasonNumber(season2, 1).Should().Be(1);
-            Subject.MapReleaseSeasonNumber(season2, 2).Should().Be(2);
+            new[] { season1, season2 }.Select(Subject.GetReleaseSeasonNumber).Should().Equal(new int?[] { null, null });
+            Enumerable.Range(1, 2).Select(n => Subject.MapReleaseSeasonNumber(season2, n)).Should().Equal(new int?[] { null, null });
+        }
+
+        [Test]
+        public void should_keep_a_release_season_that_is_one_of_the_title_s_scene_seasons()
+        {
+            var season2 = XemName(2);
+            var season3 = XemName(3);
+
+            Mocker.GetMock<ISceneMappingRepository>().Setup(c => c.All()).Returns([season3, season2]);
+
+            new[] { season2, season3 }.Select(Subject.GetReleaseSeasonNumber).Should().Equal(new int?[] { 1, null });
+            Enumerable.Range(1, 3).Select(n => Subject.MapReleaseSeasonNumber(season3, n)).Should().Equal(new int?[] { 2, null, null });
         }
 
         [Test]
@@ -482,24 +494,16 @@ namespace NzbDrone.Core.Test.DataAugmentation.Scene
             Mocker.GetMock<ISceneMappingRepository>().Setup(c => c.All()).Returns([services, xem]);
 
             Subject.GetReleaseSeasonNumber(xem).Should().Be(1);
+            Subject.GetReleaseSeasonNumber(services).Should().BeNull();
             Subject.MapReleaseSeasonNumber(services, 1).Should().Be(25);
             Subject.MapReleaseSeasonNumber(xem, 1).Should().Be(25);
-        }
-
-        [Test]
-        public void should_not_return_a_release_season_for_a_scene_season_the_title_has_no_xem_row_for()
-        {
-            var services = XemName(25, type: "ServicesProvider", seasonNumber: -1);
-
-            Mocker.GetMock<ISceneMappingRepository>().Setup(c => c.All()).Returns([services, XemName(30)]);
-
-            Subject.GetReleaseSeasonNumber(services).Should().BeNull();
-            Subject.MapReleaseSeasonNumber(services, 1).Should().Be(30);
         }
 
         [TestCase(-1, null, "XemService", null)]
         [TestCase(26, null, "XemService", "tvdb")]
         [TestCase(1, 20, "ServicesProvider", null)]
+        [TestCase(25, -1, "ServicesProvider", null)]
+        [TestCase(-1, 3, "ServicesProvider", null)]
         [TestCase(-1, -1, "ServicesProvider", "tvdb")]
         public void should_not_renumber_a_title_with_a_row_that_keeps_its_own_numbering(int? sceneSeasonNumber, int? seasonNumber, string type, string sceneOrigin)
         {

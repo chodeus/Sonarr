@@ -327,6 +327,24 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
 
         [TestCase(false)]
         [TestCase(true)]
+        public async Task a_title_under_scene_seasons_2_and_3_maps_S01_to_2_and_keeps_S02_and_S03(bool swap)
+        {
+            var scene2 = new Episode { Id = 5, SeriesId = 1, SeasonNumber = 2, EpisodeNumber = 1, SceneSeasonNumber = 2, SceneEpisodeNumber = 1, AirDateUtc = DateTime.UtcNow.AddDays(-900) };
+            var scene3 = new Episode { Id = 6, SeriesId = 1, SeasonNumber = 3, EpisodeNumber = 1, SceneSeasonNumber = 3, SceneEpisodeNumber = 1, AirDateUtc = DateTime.UtcNow.AddDays(-800) };
+            _episodes.AddRange([scene2, scene3]);
+            GivenMappings(InOrder(swap, Xem("Amareto Next", 2), Xem("Amareto Next", 3)));
+
+            Map("Amareto.Next.S01E01.1080p.WEB-DL-GRP").Episodes.Should().Equal(scene2);
+            Map("Amareto.Next.S02E01.1080p.WEB-DL-GRP").Episodes.Should().Equal(scene2);
+            Map("Amareto.Next.S03E01.1080p.WEB-DL-GRP").Episodes.Should().Equal(scene3);
+
+            await Subject.EpisodeSearch(scene3, false, false);
+
+            SearchedSeasons("Amareto Next").Should().Equal(3);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
         public void a_multi_season_pack_of_a_title_under_several_scene_seasons_maps_each_season(bool swap)
         {
             GivenMappings(InOrder(swap, Xem("Amareto Next", 24), Xem("Amareto Next", 25)));
