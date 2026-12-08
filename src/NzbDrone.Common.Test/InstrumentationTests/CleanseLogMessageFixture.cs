@@ -118,6 +118,7 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2Fsabnzbd%3A8080%2Fapi%3Fmode%3Daddurl%26ma_username%3DmySecret%26ma_password%3D01233210")]
         [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2Fplex%3A32400%2Flibrary%3FX-Plex-Token%3DmySecret%26X-Plex-Client-Identifier%3D01233210")]
         [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2FmySecret%3A01233210%40xxx.yyy%2Fannounce")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=http%3A%2F%2FmySecret%3A01233210@192.168.1.5%3A6969%2Fannounce")]
         [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fuser%3Apa%2540ss%26mySecret%40xxx.yyy%2Fannounce")]
         [TestCase(@"Unable to connect to tracker http://mySecret:01233210@192.168.1.5:6969/announce")]
         [TestCase(@"Unable to connect to tracker http://mySecret:01233210@xxx.yyy/announce")]
@@ -184,6 +185,8 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"http://tracker.yyy:6969?u=me@x")]
         [TestCase(@"http://tracker.yyy:6969#me@x")]
         [TestCase(@"Unable to reach http://tracker.yyy:6969 for me@x")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=udp://tracker.yyy:6969&dn=Show@Group")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=udp://tracker.yyy:6969&tr=udp://other.yyy:1337&x.pe=1.2.3.4@x")]
         public void should_keep_the_host_when_the_at_sign_comes_after_it(string message)
         {
             CleanseLogMessage.Cleanse(message).Should().Be(message);

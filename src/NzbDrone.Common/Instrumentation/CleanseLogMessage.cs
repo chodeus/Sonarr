@@ -16,9 +16,9 @@ namespace NzbDrone.Common.Instrumentation
         private static readonly Regex[] CleansingRules =
         {
             // Userinfo, before the query rules can take its @: user and password both go, plain (or JSON-escaped) or percent-encoded;
-            // each runs to the last @ before the host's path, query or fragment would start
-            new(@"(?<=://|:\\/\\/)(?<secret>[^/?#\s""]+)@", RegexOptions.Compiled, MatchTimeout),
-            new(@"(?<=%3a%2f%2f)(?<secret>(?:[^&""\s%/?#]|%(?!2f|3f|23)[0-9a-f]{2})+)%40", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
+            // each runs to the last @ (raw, or %40 when encoded) before the host's path, query or fragment, or a magnet's next parameter, would start
+            new(@"(?<=://|:\\/\\/)(?<secret>(?:[^/?#\s""&]|&(?!(?:xt|dn|xl|tr|ws|as|xs|kt|mt|so|x\.pe)=))+)@", RegexOptions.Compiled, MatchTimeout),
+            new(@"(?<=%3a%2f%2f)(?<secret>(?:[^&""\s%/?#]|%(?!2f|3f|23)[0-9a-f]{2})+)(?:%40|@)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
 
             // Url
             new(@"(?<=\?|&|\\u0026)(apikey|token|passkey|auth|authkey|user|uid|api|[a-z_]*apikey|account|passwd)=(?<secret>[^&=""]+?)(?=[ ""&=]|\\u0026|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
