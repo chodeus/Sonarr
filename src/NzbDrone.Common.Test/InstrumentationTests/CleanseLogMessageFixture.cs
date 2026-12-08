@@ -258,6 +258,14 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         }
 
         [Test]
+        public void should_keep_a_url_authority_full_of_ampersands_without_timing_out()
+        {
+            var message = "Unable to reach http://host" + string.Concat(Enumerable.Repeat("&a", 64)) + " in time";
+
+            CleanseLogMessage.Cleanse(message).Should().Be(message);
+        }
+
+        [Test]
         public void should_build_every_case_insensitive_rule_culture_invariant()
         {
             // IgnoreCase follows the culture a rule is built under: under tr-TR, "APIKEY" and "Identifier" miss their lower-case keys

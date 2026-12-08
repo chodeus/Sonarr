@@ -17,7 +17,7 @@ namespace NzbDrone.Common.Instrumentation
         {
             // Userinfo, before the query rules can take its @: user and password both go, plain (or JSON-escaped) or percent-encoded;
             // each runs to the last @ (raw, or %40 when encoded) before the host's path, query or fragment, or (inside a magnet) its next parameter, would start
-            new(@"(?<=://|:\\/\\/)(?<secret>(?:[^/?#\s""&]|&(?!(?:xt|dn|xl|tr|ws|as|xs|kt|mt|so|x\.pe)=)|(?<!magnet:\?[^\s""]*)&)+)@", RegexOptions.Compiled, MatchTimeout),
+            new(@"(?<=://|:\\/\\/)(?<secret>(?>[^/?#\s""&]|&(?!(?:xt|dn|xl|tr|ws|as|xs|kt|mt|so|x\.pe)=)|(?<!magnet:\?[^\s""]*)&)+)@", RegexOptions.Compiled, MatchTimeout),
             new(@"(?<=%3a%2f%2f)(?<secret>(?:[^&""\s%/?#]|%(?!2f|3f|23)[0-9a-f]{2})+)(?:%40|@)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
 
             // Url
