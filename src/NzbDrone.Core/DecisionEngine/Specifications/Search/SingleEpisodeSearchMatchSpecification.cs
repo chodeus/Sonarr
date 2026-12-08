@@ -47,7 +47,7 @@ namespace NzbDrone.Core.DecisionEngine.Specifications.Search
             var seasonNumbers = remoteEpisode.ParsedEpisodeInfo.SeasonNumbers;
 
             var seasonMatches = seasonNumbers.Count > 0
-                ? seasonNumbers.Contains(singleEpisodeSpec.SeasonNumber)
+                ? seasonNumbers.Contains(singleEpisodeSpec.SeasonNumber) || IsSeasonTitleRelease(remoteEpisode, singleEpisodeSpec.SeasonNumber)
                 : singleEpisodeSpec.SeasonNumber == remoteEpisode.MappedSeasonNumber;
 
             if (!seasonMatches)
@@ -69,6 +69,13 @@ namespace NzbDrone.Core.DecisionEngine.Specifications.Search
             }
 
             return DownloadSpecDecision.Accept();
+        }
+
+        // An XEM season title numbers its releases from S01 (SceneMappingService.GetReleaseSeasonNumber)
+        private bool IsSeasonTitleRelease(RemoteEpisode remoteEpisode, int seasonNumber)
+        {
+            return remoteEpisode.MappedSeasonNumber == seasonNumber &&
+                   remoteEpisode.ParsedEpisodeInfo.SeasonNumbers.Contains(_sceneMappingService.GetReleaseSeasonNumber(remoteEpisode.SceneMapping) ?? -1);
         }
 
         private DownloadSpecDecision IsSatisfiedBy(RemoteEpisode remoteEpisode, AnimeEpisodeSearchCriteria animeEpisodeSpec)

@@ -315,6 +315,22 @@ namespace NzbDrone.Core.IndexerSearch
                         AbsoluteEpisodeNumber = episode.SceneAbsoluteEpisodeNumber ?? episode.AbsoluteEpisodeNumber
                     };
                 }
+
+                var titleReleaseSeasonNumber = GetTitleReleaseSeasonNumber(series, sceneMapping, isSeasonTitle);
+
+                if (titleReleaseSeasonNumber.HasValue)
+                {
+                    yield return new SceneEpisodeMapping
+                    {
+                        Episode = episode,
+                        SearchMode = searchMode,
+                        SceneTitles = new List<string> { sceneMapping.SearchTerm },
+                        SeasonSceneTitles = new List<string> { sceneMapping.SearchTerm },
+                        SeasonNumber = titleReleaseSeasonNumber.Value,
+                        EpisodeNumber = episode.SceneEpisodeNumber ?? episode.EpisodeNumber,
+                        AbsoluteEpisodeNumber = episode.SceneAbsoluteEpisodeNumber ?? episode.AbsoluteEpisodeNumber
+                    };
+                }
             }
 
             if (includeGlobal)
@@ -330,6 +346,17 @@ namespace NzbDrone.Core.IndexerSearch
                     AbsoluteEpisodeNumber = episode.SceneSeasonNumber ?? episode.AbsoluteEpisodeNumber
                 };
             }
+        }
+
+        // Releases number a season title from S01 (ParsingService.MapSeasonNumber, official order only); anime queries it without a season
+        private int? GetTitleReleaseSeasonNumber(Series series, SceneMapping sceneMapping, bool isSeasonTitle)
+        {
+            if (!isSeasonTitle || series.SeriesType != SeriesTypes.Standard || series.SeasonType != SeasonType.Official)
+            {
+                return null;
+            }
+
+            return _sceneMapping.GetReleaseSeasonNumber(sceneMapping);
         }
 
         private async Task<List<DownloadDecision>> SearchSingle(Series series, Episode episode, bool monitoredOnly, bool userInvokedSearch, bool interactiveSearch)
