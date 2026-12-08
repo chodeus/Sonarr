@@ -14,6 +14,7 @@ function GrabErrorIcon({ grabError }: GrabErrorIconProps) {
     <Tooltip
       anchor={<Icon name={icons.DANGER} kind={kinds.DANGER} />}
       accessibleLabel={translate('InteractiveSearchGrabError')}
+      anchorRole="img"
       tooltip={grabError}
       position={tooltipPositions.TOP}
     />
