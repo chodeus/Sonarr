@@ -60,6 +60,11 @@
   - XEM can give one scene season its own title, and releases number that title from `S01`: for a title XEM lists under scene season 25, an episode is `S01E58`. Parsing already mapped it, but a search of a standard series sent only `S25E58` and rejected a returned `S01E58` as "Wrong season".
   - For a standard series in official order, a search now sends the title with `S01` beside the scene season (`S01E58` and `S25E58`, `S01` and `S25`), and an episode search takes the `S01` release as its scene season. Anime searches are unchanged.
   - When one TVDB season holds two scene seasons whose titles both search `S01`, each title's release maps to its own episode.
+- **An XEM title under several scene seasons maps each release season to its own** — branch [`fix/xem-multi-season-title`](https://github.com/chodeus/Sonarr/tree/fix/xem-multi-season-title), built on `fix/xem-season-title-search`, not submitted
+  - XEM can list one title under several scene seasons (Robot Wars 2016 under 8–10, The Bullwinkle Show under 3–5), and releases number it from `S01`. Parsing used to map only `S01`, to whichever row came first, and left `S02` as season 2.
+  - Release season n now maps to the title's nth scene season, in order, unless n is itself one of them. A title with an all-seasons, TVDB-origin or season-numbered services row keeps its own numbering.
+  - A season past the title's count and before its first scene season fits neither numbering and maps to no season (for a title under 25 alone, `S02`–`S24`), so it's rejected rather than grabbed for the wrong season. A multi-season pack skips only that season.
+  - Search sends the release season beside the scene season (`S02E58` and `S25E58`), and an episode search accepts it.
 
 ## How the build works
 
