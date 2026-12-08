@@ -6,8 +6,8 @@ After an import, Sonarr moves a torrent to the client's post-import category (a 
 
 ## Changes
 
-- A failed post-import change is tried again each time its download client answers a queue refresh, up to 5 times. The first failure and each failed retry log a warning; the 5th failed retry logs an error naming the download and the client: "Set its post-import category or tags in … by hand." A retry that works logs "Marked … as imported in … on retry n".
-- A refresh the client doesn't answer neither retries nor uses up a retry, and another client's refresh leaves it alone. A download its client no longer lists (removed, or moved by hand) or that was grabbed again is dropped from the retries. A later import that marks the download ends its retries.
+- A failed post-import change is tried again each time its download client answers a queue refresh, up to 5 times. The first failure and failed retries 1 to 4 log a warning; a 5th failed retry logs an error naming the download and the client: "Set its post-import category or tags in … by hand." A retry that works logs "Marked … as imported in … on retry n".
+- A refresh the client doesn't answer neither retries nor uses up a retry, and another client's refresh leaves it alone. A download its client no longer lists (removed, or moved out of Sonarr's category by hand) or that was grabbed again is dropped from the retries. A later import that marks the download ends its retries.
 - `MarkAsImportedService` owns marking a download as imported: `DownloadEventHub` hands it each completed import, and `DownloadMonitoringService` asks it to retry after each client answers.
 
 ## Limits

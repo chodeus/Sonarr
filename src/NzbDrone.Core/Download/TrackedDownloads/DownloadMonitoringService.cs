@@ -99,10 +99,10 @@ namespace NzbDrone.Core.Download.TrackedDownloads
             try
             {
                 downloadClientItems = downloadClient.GetItems().ToList();
-                answered = true;
 
                 _downloadClientStatusService.RecordSuccess(downloadClient.Definition.Id);
                 _trackedDownloadService.StopTrackingMissing(downloadClient.Definition.Id, downloadClientItems.Select(i => i.DownloadId).ToList());
+                answered = true;
             }
             catch (Exception ex)
             {

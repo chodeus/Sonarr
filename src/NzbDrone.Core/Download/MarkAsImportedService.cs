@@ -15,7 +15,7 @@ namespace NzbDrone.Core.Download
 
     public class MarkAsImportedService : IMarkAsImportedService
     {
-        public const int MaxRetries = 5;
+        private const int MaxRetries = 5;
 
         private readonly ITrackedDownloadService _trackedDownloadService;
         private readonly Logger _logger;
