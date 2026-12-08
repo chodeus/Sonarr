@@ -28,6 +28,7 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
         private Series _series;
         private Episode _e58;
         private Episode _e59;
+        private List<Episode> _episodes;
         private Dictionary<string, List<string>> _releasesByQueryTitle;
         private List<SearchCriteriaBase> _criteria;
 
@@ -67,14 +68,14 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
             seriesService.Setup(s => s.FindAllByTitle(It.IsAny<string>())).Returns(new List<Series>());
             seriesService.Setup(s => s.FindAllByTitle(It.IsAny<string>(), It.IsAny<int>())).Returns(new List<Series>());
 
-            var episodes = new List<Episode> { _e58, _e59 };
+            _episodes = new List<Episode> { _e58, _e59 };
             var episodeService = Mocker.GetMock<IEpisodeService>();
             episodeService.Setup(s => s.GetEpisodesBySeason(1, It.IsAny<int>()))
-                          .Returns<int, int>((_, season) => episodes.Where(e => e.SeasonNumber == season).ToList());
+                          .Returns<int, int>((_, season) => _episodes.Where(e => e.SeasonNumber == season).ToList());
             episodeService.Setup(s => s.GetEpisodesBySceneSeason(1, It.IsAny<int>()))
-                          .Returns<int, int>((_, season) => episodes.Where(e => e.SceneSeasonNumber == season).ToList());
+                          .Returns<int, int>((_, season) => _episodes.Where(e => e.SceneSeasonNumber == season).ToList());
             episodeService.Setup(s => s.FindEpisodesBySceneNumbering(1, It.IsAny<int>(), It.IsAny<int>()))
-                          .Returns<int, int, int>((_, season, episode) => episodes.Where(e => e.SceneSeasonNumber == season && e.SceneEpisodeNumber == episode).ToList());
+                          .Returns<int, int, int>((_, season, episode) => _episodes.Where(e => e.SceneSeasonNumber == season && e.SceneEpisodeNumber == episode).ToList());
 
             Mocker.SetConstant<ICacheManager>(Mocker.Resolve<CacheManager>());
             Mocker.SetConstant<ISceneMappingService>(Mocker.Resolve<SceneMappingService>());
@@ -193,6 +194,35 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
                 decision.Rejections.Should().BeEmpty(title);
                 decision.RemoteEpisode.Episodes.Should().Equal(new[] { _e58, _e59 }, title);
             }
+        }
+
+        [TestCase("XemService")]
+        [TestCase("ServicesProvider")]
+        public async Task season_search_maps_each_name_S01_release_to_its_own_scene_season_in_one_tvdb_season(string type)
+        {
+            var origins = new Episode { Id = 5, SeriesId = 1, SeasonNumber = 1, EpisodeNumber = 1, SceneSeasonNumber = 1, SceneEpisodeNumber = 1, AirDateUtc = DateTime.UtcNow.AddDays(-21) };
+            var next = new Episode { Id = 6, SeriesId = 1, SeasonNumber = 1, EpisodeNumber = 2, SceneSeasonNumber = 2, SceneEpisodeNumber = 1, AirDateUtc = DateTime.UtcNow.AddDays(-14) };
+            _episodes.AddRange(new[] { origins, next });
+
+            var nextMapping = type == "XemService"
+                ? Xem("Amareto Next", 2)
+                : new SceneMapping { Title = "Amareto Next", SceneSeasonNumber = 1, SeasonNumber = 2, Type = type };
+
+            GivenMappings(Xem("Amareto Origins", 1), nextMapping);
+            GivenReleases("Amareto Origins", "Amareto.Origins.S01E01.1080p.WEB-DL-GRP");
+            GivenReleases("Amareto Next", "Amareto.Next.S01E01.1080p.WEB-DL-GRP");
+
+            var decisions = await Subject.SeasonSearch(1, 1, false, false, false, false);
+
+            SearchedSeasons("Amareto Next").Should().Contain(1);
+
+            var originsDecision = Decision(decisions, "Amareto.Origins.S01E01.1080p.WEB-DL-GRP");
+            originsDecision.Rejections.Should().BeEmpty();
+            originsDecision.RemoteEpisode.Episodes.Should().Equal(origins);
+
+            var nextDecision = Decision(decisions, "Amareto.Next.S01E01.1080p.WEB-DL-GRP");
+            nextDecision.Rejections.Should().BeEmpty();
+            nextDecision.RemoteEpisode.Episodes.Should().Equal(next);
         }
 
         [Test]

@@ -884,7 +884,7 @@ namespace NzbDrone.Core.Parser
 
                     if (searchCriteria != null)
                     {
-                        episodes = searchCriteria.Episodes.Where(e => e.SceneSeasonNumber == parsedEpisodeInfo.SeasonNumbers.FirstOrDefault(-1) &&
+                        episodes = searchCriteria.Episodes.Where(e => e.SceneSeasonNumber == mappedSeasonNumber &&
                                                                       e.SceneEpisodeNumber == episodeNumber).ToList();
                     }
 
