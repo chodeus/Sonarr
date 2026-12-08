@@ -65,6 +65,11 @@
   - Release season n now maps to the title's nth scene season, in order, unless n is itself one of them. A title with an all-seasons, TVDB-origin or season-numbered services row keeps its own numbering.
   - A season past the title's count and before its first scene season fits neither numbering and maps to no season (for a title under 25 alone, `S02`–`S24`), so it's rejected rather than grabbed for the wrong season. A multi-season pack skips only that season.
   - Search sends the release season beside the scene season (`S02E58` and `S25E58`), and an episode search accepts it.
+- **A category change the download client never made is no longer reported as made** — branch [`fix/post-import-category-failure`](https://github.com/chodeus/Sonarr/tree/fix/post-import-category-failure), not submitted
+  - After an import, Sonarr moves a torrent to the client's post-import category. qBittorrent, rTorrent and Transmission caught every failure of that move and logged a warning, even when the client couldn't be reached, so the queue's "Change category" action stopped tracking the download and reported success though the client never changed it.
+  - qBittorrent's failures now reach the caller. When it refuses the category (409, for a category it doesn't have), the error says "Check that the category exists in qBittorrent." Its API v1 proxy falls back to `setLabel` only when `setCategory` doesn't exist (404).
+  - rTorrent and Transmission no longer catch a failed label change. rTorrent pushes its post-import view before the label, so a failed label no longer skips the view. Transmission keeps the post-import label when it differs from the category only by case.
+  - "Change category" now answers with the client's error and keeps the download in the queue. After an automatic import, the failure is logged as an error with the client's message.
 
 ## How the build works
 

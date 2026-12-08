@@ -1,7 +1,7 @@
 {
-  "pr_branches": "feat/title-match fix/v3-release-profile-any-indexer fix/same-release-regrab feat/episode-order-change fix/qbit-duplicate-reject fix/refresh-keeps-concurrent-changes fix/delay-profile-order fix/search-scene-season fix/grab-failure-responses fix/xem-season-title-search fix/xem-multi-season-title",
+  "pr_branches": "feat/title-match fix/v3-release-profile-any-indexer fix/same-release-regrab feat/episode-order-change fix/qbit-duplicate-reject fix/refresh-keeps-concurrent-changes fix/delay-profile-order fix/search-scene-season fix/grab-failure-responses fix/xem-season-title-search fix/xem-multi-season-title fix/post-import-category-failure",
   "pr_repo": "chodeus/Sonarr",
-  "pr_shas": "4a7cab483862afc5b5d12c458cd6348dbcc1e716 b8cf5e7eecf35d1051afaaf2ce9793d9a70a3352 a610bbe7395f0b49817f2e049971c19d2724ac03 39bbc9f4fcc87250bfeda5abcc8e32630e153758 5e56e70d3bc76dab4fb8ff289a756b3d34f26449 1fd5b3b84430de1f3d539b61363997267e2b1517 5d18ac0be2d35237745c710ae27495a944f02868 ec7ab51f5e03e0f3eb75404bcbdfb44ff56c61f8 d62d85ac7f21c3aa654ff433b5afbcfcee9c1846 35c1929358f6c09aece617d5dd6ca4f3b8919b12 d8b21081846ad729407e6cd371eeae111e925488",
+  "pr_shas": "4a7cab483862afc5b5d12c458cd6348dbcc1e716 b8cf5e7eecf35d1051afaaf2ce9793d9a70a3352 a610bbe7395f0b49817f2e049971c19d2724ac03 39bbc9f4fcc87250bfeda5abcc8e32630e153758 5e56e70d3bc76dab4fb8ff289a756b3d34f26449 1fd5b3b84430de1f3d539b61363997267e2b1517 5d18ac0be2d35237745c710ae27495a944f02868 ec7ab51f5e03e0f3eb75404bcbdfb44ff56c61f8 d62d85ac7f21c3aa654ff433b5afbcfcee9c1846 35c1929358f6c09aece617d5dd6ca4f3b8919b12 d8b21081846ad729407e6cd371eeae111e925488 620160a5036e5e37fb237182579a62c7eaae621e",
   "sonarr_branch": "develop",
   "sonarr_repo": "Sonarr/Sonarr",
   "sonarr_sha": "5c6c271fdabaf3f6dda17511672f1f2ad7596ec5",
@@ -11,7 +11,7 @@
   "upstream_tag": "alpinevpn",
   "upstream_tag_sha": "alpinevpn-458d520",
   "upstream_tag_sha__command": "json=$(cat meta.json) && upstream_image=$(jq -re '.upstream_image' <<< \"${json}\") && upstream_image_base=$(basename \"${upstream_image}\") && upstream_tag=$(jq -re '.upstream_tag' <<< \"${json}\") && tags_json=$(curl -fsSL \"https://hotio.dev/containers/${upstream_image_base}-tags.json\") && commit_sha=$(jq -re --arg tag \"${upstream_tag}\" '.[$tag].commit_sha' <<< \"${tags_json}\") && upstream_tag_sha=${upstream_tag}-${commit_sha:0:7} && echo \"${upstream_tag_sha}\"",
-  "version": "5.0.0-5c6c271-604fdd2",
+  "version": "5.0.0-5c6c271-2824e59",
   "version__command": "sonarr_sha=$(jq -re '.sonarr_sha' < meta.json) && pr=$(jq -re '.pr_shas' < meta.json | git hash-object --stdin) && major=$(curl -fsSL \"https://raw.githubusercontent.com/$(jq -re '.sonarr_repo' < meta.json)/${sonarr_sha}/.github/workflows/build_v5.yml\" | sed -n \"s/^ *VERSION: *\\([0-9.]*\\).*/\\1/p\") && test -n \"${major}\" && echo \"${major}-${sonarr_sha:0:7}-${pr:0:7}\"",
   "version_branch": "develop"
 }
