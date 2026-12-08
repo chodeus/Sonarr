@@ -74,6 +74,13 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"Response content (88 bytes): {""error"":""bad request"",""url"":""http://127.0.0.1:4321/api/nzb/add?name=Show\u0026sessionid=mySecret""}")]
         [TestCase(@"{""url"":""http://127.0.0.1:5000/webapi/entry.cgi?api=SYNO.DownloadStation2.Task\u0026_sid=mySecret""}")]
 
+        // JSON-escaped query separators
+        [TestCase(@"{""url"":""http://xxx.yyy/api?a=1\u0026ma_username=mySecret\u0026b=2""}")]
+        [TestCase(@"{""url"":""http://xxx.yyy/api?my_password=mySecret\u0026b=2""}")]
+        [TestCase(@"{""url"":""http://xxx.yyy/api?access_token=mySecret\u0026b=2""}")]
+        [TestCase(@"{""url"":""https://xxx.yyy/announce.php?torrent_pass=mySecret\u0026size=1""}")]
+        [TestCase(@"{""url"":""http://plex:32400/library?X-Plex-Token=mySecret\u0026X-Plex-Client-Identifier=01233210""}")]
+
         // BroadcastheNet
         [TestCase(@"method: ""getTorrents"", ""params"": [ ""mySecret"",")]
         [TestCase(@"getTorrents(""mySecret"", [asdfasdf], 100, 0)")]
@@ -149,6 +156,10 @@ namespace NzbDrone.Common.Test.InstrumentationTests
 
         [TestCase(@"[Info] MigrationController: *** Migrating Database=sonarr-main;Host=postgres14;Username=mySecret;Password=mySecret;Port=5432;token=mySecret;Enlist=False&username=mySecret;mypassword=mySecret;mypass=shouldkeep1;test_token=mySecret;password=123%@%_@!#^#@;use_password=mySecret;get_token=shouldkeep2;usetoken=shouldkeep3;passwrd=mySecret;")]
         [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3a%2f%2fxxx.yyy%2fannounce%3fmypass%3dshouldkeep1%26get_token%3dshouldkeep2%26usetoken%3dshouldkeep3%26passkey%3dmySecret")]
+        [TestCase(@"{""url"":""http://xxx.yyy/api?a=1&access_token=mySecret"",""a"":""shouldkeep1"",""b"":""shouldkeep2"",""c"":""shouldkeep3""}")]
+        [TestCase(@"{""url"":""http://xxx.yyy/api?a=1&ma_password=mySecret"",""a"":""shouldkeep1"",""b"":""shouldkeep2"",""c"":""shouldkeep3""}")]
+        [TestCase(@"Unable to reach https://xxx.yyy/announce.php?torrent_pass=mySecret shouldkeep1 shouldkeep2 shouldkeep3")]
+        [TestCase(@"Unable to reach http://plex:32400/library?X-Plex-Token=mySecret"",""a"":""shouldkeep1"",""b"":""shouldkeep2"",""c"":""shouldkeep3")]
         public void should_keep_message(string message)
         {
             var cleansedMessage = CleanseLogMessage.Cleanse(message);
