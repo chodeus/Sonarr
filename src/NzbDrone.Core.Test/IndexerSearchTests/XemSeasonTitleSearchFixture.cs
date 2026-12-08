@@ -354,6 +354,22 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
 
         [TestCase(false)]
         [TestCase(true)]
+        public void a_release_season_the_title_cannot_have_maps_to_no_season(bool swap)
+        {
+            var season3 = new Episode { Id = 7, SeriesId = 1, SeasonNumber = 3, EpisodeNumber = 58, SceneSeasonNumber = 3, SceneEpisodeNumber = 58, AirDateUtc = DateTime.UtcNow.AddDays(-5000) };
+            _episodes.Add(season3);
+            GivenMappings(InOrder(swap, Xem("Amareto Next", 24), Xem("Amareto Next", 25)));
+
+            var remoteEpisode = Map("Amareto.Next.S03E58.1080p.WEB-DL-GRP");
+
+            remoteEpisode.MappedSeasonNumber.Should().BeNull();
+            remoteEpisode.Episodes.Should().BeEmpty();
+            Map("Amareto.Next.S02-S03.1080p.WEB-DL-GRP").Episodes.Should().BeEquivalentTo(new[] { _e58, _e59 });
+            Map("Amareto.Next.S26E58.1080p.WEB-DL-GRP").MappedSeasonNumber.Should().Be(26);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
         public void S01_of_a_title_with_an_unnumbered_services_row_maps_to_its_xem_season(bool swap)
         {
             GivenMappings(InOrder(swap, Xem("Amareto Next", 25), new SceneMapping { Title = "Amareto Next", SceneSeasonNumber = -1, SeasonNumber = -1, Type = "ServicesProvider" }));

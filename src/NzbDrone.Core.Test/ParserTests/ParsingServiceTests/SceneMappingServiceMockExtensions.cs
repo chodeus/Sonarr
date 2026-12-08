@@ -23,6 +23,9 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
 
             sceneMappingService.Setup(s => s.GetReleaseSeasonNumber(It.IsAny<SceneMapping>()))
                                .Returns((SceneMapping mapping) => rule.GetReleaseSeasonNumber(mapping));
+
+            sceneMappingService.Setup(s => s.IsUnmappableReleaseSeason(It.IsAny<SceneMapping>(), It.IsAny<int>()))
+                               .Returns((SceneMapping mapping, int releaseSeasonNumber) => rule.IsUnmappableReleaseSeason(mapping, releaseSeasonNumber));
         }
     }
 }

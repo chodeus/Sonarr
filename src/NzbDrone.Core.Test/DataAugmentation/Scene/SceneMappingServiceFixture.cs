@@ -513,6 +513,7 @@ namespace NzbDrone.Core.Test.DataAugmentation.Scene
 
             Subject.GetReleaseSeasonNumber(mapping).Should().BeNull();
             Subject.MapReleaseSeasonNumber(mapping, 1).Should().BeNull();
+            Subject.IsUnmappableReleaseSeason(mapping, 3).Should().BeFalse();
         }
 
         [TestCase(1, "XemService", null)]
@@ -533,6 +534,29 @@ namespace NzbDrone.Core.Test.DataAugmentation.Scene
         {
             Subject.GetReleaseSeasonNumber(null).Should().BeNull();
             Subject.MapReleaseSeasonNumber(null, 1).Should().BeNull();
+            Subject.IsUnmappableReleaseSeason(null, 3).Should().BeFalse();
+        }
+
+        [Test]
+        public void should_find_no_season_for_a_release_season_between_the_title_s_count_and_its_first_scene_season()
+        {
+            var season24 = XemName(24);
+
+            Mocker.GetMock<ISceneMappingRepository>().Setup(c => c.All()).Returns([XemName(25), season24]);
+
+            Enumerable.Range(1, 27).Where(n => Subject.IsUnmappableReleaseSeason(season24, n)).Should().Equal(Enumerable.Range(3, 21));
+        }
+
+        [TestCase(1, 2)]
+        [TestCase(2, 3)]
+        [TestCase(3, 5)]
+        public void should_find_a_season_for_every_release_season_of_a_title_whose_scene_seasons_start_by_its_count(int first, int last)
+        {
+            var mapping = XemName(first);
+
+            Mocker.GetMock<ISceneMappingRepository>().Setup(c => c.All()).Returns(Enumerable.Range(first, last - first + 1).Select(n => XemName(n)).Append(mapping).ToList());
+
+            Enumerable.Range(1, 8).Where(n => Subject.IsUnmappableReleaseSeason(mapping, n)).Should().BeEmpty();
         }
 
         private void AssertNoUpdate()

@@ -22,6 +22,7 @@ namespace NzbDrone.Core.DataAugmentation.Scene
         int? GetSceneSeasonNumber(string seriesTitle, string releaseTitle);
         int? GetReleaseSeasonNumber(SceneMapping sceneMapping);
         int? MapReleaseSeasonNumber(SceneMapping sceneMapping, int releaseSeasonNumber);
+        bool IsUnmappableReleaseSeason(SceneMapping sceneMapping, int releaseSeasonNumber);
     }
 
     public class SceneMappingService : ISceneMappingService,
@@ -181,6 +182,14 @@ namespace NzbDrone.Core.DataAugmentation.Scene
             }
 
             return sceneSeasonNumbers[releaseSeasonNumber - 1];
+        }
+
+        // Past the title's season count and before its first scene season, a release season fits neither numbering: parsing fails closed on it
+        public bool IsUnmappableReleaseSeason(SceneMapping sceneMapping, int releaseSeasonNumber)
+        {
+            var sceneSeasonNumbers = GetTitleSceneSeasonNumbers(sceneMapping);
+
+            return sceneSeasonNumbers != null && releaseSeasonNumber > sceneSeasonNumbers.Count && releaseSeasonNumber < sceneSeasonNumbers[0];
         }
 
         // XEM scene seasons of the mapping's title, which FindMappings narrows to; null when a row of the title keeps its own numbering

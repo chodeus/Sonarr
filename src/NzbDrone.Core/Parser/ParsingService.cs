@@ -431,7 +431,12 @@ namespace NzbDrone.Core.Parser
 
                 if (sceneMappings.TryGetValue(seasonNumber, out var sceneMapping))
                 {
-                    mappedSeasonNumber = MapSeasonNumber(sceneMapping, seasonNumber, false).Value;
+                    if (MapSeasonNumber(sceneMapping, seasonNumber, false) is not { } sceneMappedSeasonNumber)
+                    {
+                        continue;
+                    }
+
+                    mappedSeasonNumber = sceneMappedSeasonNumber;
                     seasonSceneSource = sceneMapping.SceneOrigin != "tvdb";
                 }
 
@@ -452,6 +457,11 @@ namespace NzbDrone.Core.Parser
 
         private int? MapSeasonNumber(SceneMapping sceneMapping, int? seasonNumber, bool isSeasonTitle)
         {
+            if (seasonNumber.HasValue && _sceneMappingService.IsUnmappableReleaseSeason(sceneMapping, seasonNumber.Value))
+            {
+                return null;
+            }
+
             var mappedSeasonNumber = seasonNumber;
 
             if (sceneMapping.SeasonNumber.HasValue && sceneMapping.SeasonNumber.Value >= 0 &&
