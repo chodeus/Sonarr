@@ -46,10 +46,24 @@
   - Reorder and delete now save only the order, and a save keeps the stored order. A new profile goes after the highest order, and the default profile stays last.
   - The 30-second best-profile cache is cleared after every change, including a reorder and a delete whose renumber fails, so releases aren't held by an old ranking or a deleted profile. The settings page reloads the profiles after a delete.
   - The best-profile lookup, and the queue's estimated time for a held release, rank the default profile last even when an older save stored it out of place or a tagged profile shares its order.
+- **A search no longer grabs another season's episode through a scene mapping** — branch [`fix/search-scene-season`](https://github.com/chodeus/Sonarr/tree/fix/search-scene-season), not submitted
+  - A search matched a scene-numbered release against the episodes it searched for by the season written in the title, before the scene mapping. A Pokémon season 1 search matched `Pokemon Horizons The Series S01E58`, which XEM maps to 20x58, to Indigo League 1x58 and grabbed it; import then blocked the file, and the next search grabbed it again.
+  - A search now maps such a release as RSS sync and import do, by its mapped scene season. The searched episodes still decide whether it was requested: in a season 1 search, Horizons `S01E58` is rejected as "Episode wasn't requested".
+  - When two episodes share one scene number (a double-length episode split in two), a single-episode search grabs the release for both, so import no longer refuses the file. A release numbered `S01E03E04` lists each episode once.
+- **A failed grab says what failed it** — branch [`fix/grab-failure-responses`](https://github.com/chodeus/Sonarr/tree/fix/grab-failure-responses), not submitted
+  - A failed grab, from interactive search or the queue, is answered with its cause: a duplicate or blocklisted release, the indexer ("Getting release from indexer failed: …"), or the download client's own refusal. Before, a client's refusal read as an indexer failure, and a queue grab failed with a bare 500 logged at Fatal.
+  - When every download client fails, the message names each client and its reason. A download client error (unreachable, failed login, none configured) answers 503 and logs at Warn.
+  - A danger icon beside the grab button, in the queue and in interactive search, shows the message on hover, keyboard focus and tap.
+  - A download client that fails to take an indexer's redirect to a magnet no longer counts against the indexer. Deluge's login fails as its other requests do, and a category change Deluge can't make no longer reports success.
+  - Grab answers, syslog and CLEF console output are cleansed as the log is, and cleansing now also removes tracker keys, passwords and session IDs from encoded, JSON-escaped and user-name-and-password URLs.
+- **A search finds an XEM season title's releases under the season they use** — branch [`fix/xem-season-title-search`](https://github.com/chodeus/Sonarr/tree/fix/xem-season-title-search), built on `fix/search-scene-season`, not submitted
+  - XEM can give one scene season its own title, and releases number that title from `S01`: for a title XEM lists under scene season 25, an episode is `S01E58`. Parsing already mapped it, but a search of a standard series sent only `S25E58` and rejected a returned `S01E58` as "Wrong season".
+  - For a standard series in official order, a search now sends the title with `S01` beside the scene season (`S01E58` and `S25E58`, `S01` and `S25`), and an episode search takes the `S01` release as its scene season. Anime searches are unchanged.
+  - When one TVDB season holds two scene seasons whose titles both search `S01`, each title's release maps to its own episode.
 
 ## How the build works
 
-- Each change is its own branch off `develop` in [chodeus/Sonarr](https://github.com/chodeus/Sonarr).
+- Each change is its own branch off `develop` in [chodeus/Sonarr](https://github.com/chodeus/Sonarr), or off the branch it builds on, listed after it.
 - `meta.json` lists them in `pr_branches`, each at the commit in `pr_shas`. The `update` workflow, every 3 hours, follows upstream `develop` and the base image, and a change to either triggers a build. It never moves `pr_shas`, so a branch can be pushed for review without reaching the image.
 - `build.sh source` merges the branches into `develop` in the listed order. If one no longer merges, the build fails and names it; rebase that branch onto `develop`.
 - `build.sh compile` follows upstream's own CI build. NuGet advisories are logged rather than fatal, because upstream suppresses them one at a time and a new one would otherwise stop every image update.
