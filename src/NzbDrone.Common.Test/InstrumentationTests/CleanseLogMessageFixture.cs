@@ -102,6 +102,8 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"Unable to connect to tracker http://mySecret:01233210@192.168.1.5:6969/announce")]
         [TestCase(@"Unable to connect to tracker http://mySecret:01233210@xxx.yyy/announce")]
         [TestCase(@"""DownloadURL"":""https:\/\/mySecret:01233210@xxx.yyy\/announce""")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2FmySecret%3A01233210%26token%3Dx%40xxx.yyy%2Fannounce")]
+        [TestCase(@"Unable to connect to tracker http://mySecret:01233210&token=x@xxx.yyy/announce")]
 
         // Webhooks - Notifiarr
         [TestCase(@"https://xxx.yyy/api/v1/notification/sonarr/9pr04sg6-0123-3210-imav-eql2tyu8xyui")]
@@ -142,6 +144,9 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy%2Fu%40ser")]
         [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy%3Fu%3Dme%40x")]
         [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy%23me%40x")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy/u%40ser")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy?u%3Dme%40x")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy#me%40x")]
         [TestCase(@"http://tracker.yyy:6969/u@ser")]
         [TestCase(@"http://tracker.yyy:6969?u=me@x")]
         [TestCase(@"http://tracker.yyy:6969#me@x")]
