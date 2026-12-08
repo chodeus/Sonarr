@@ -349,7 +349,10 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
         {
             GivenMappings(InOrder(swap, Xem("Amareto Next", 24), Xem("Amareto Next", 25)));
 
-            Map("Amareto.Next.S01-S02.1080p.WEB-DL-GRP").Episodes.Should().BeEquivalentTo(new[] { _scene24E58, _e58, _e59 });
+            var remoteEpisode = Map("Amareto.Next.S01-S02.1080p.WEB-DL-GRP");
+
+            remoteEpisode.MappedSeasonNumber.Should().Be(24);
+            remoteEpisode.Episodes.Should().BeEquivalentTo(new[] { _scene24E58, _e58, _e59 });
         }
 
         [TestCase(false)]
@@ -365,6 +368,20 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
             remoteEpisode.MappedSeasonNumber.Should().BeNull();
             remoteEpisode.Episodes.Should().BeEmpty();
             Map("Amareto.Next.S02-S03.1080p.WEB-DL-GRP").Episodes.Should().BeEquivalentTo(new[] { _e58, _e59 });
+            Map("Amareto.Next.S23-S24.1080p.WEB-DL-GRP").Episodes.Should().Equal(_scene24E58);
+            Map("Amareto.Next.S03-S04.1080p.WEB-DL-GRP").Episodes.Should().BeEmpty();
+            Map("Amareto.Next.S23E58.S24E58.1080p.WEB-DL-GRP").Episodes.Should().BeEmpty();
+            Map("Amareto.Next.S26E58.1080p.WEB-DL-GRP").MappedSeasonNumber.Should().Be(26);
+        }
+
+        [Test]
+        public void a_title_under_one_scene_season_maps_a_season_before_it_to_no_season()
+        {
+            GivenMappings(Xem("Amareto Next", 25));
+
+            Map("Amareto.Next.S02E58.1080p.WEB-DL-GRP").MappedSeasonNumber.Should().BeNull();
+            Map("Amareto.Next.S01E58.1080p.WEB-DL-GRP").Episodes.Should().Equal(_e58);
+            Map("Amareto.Next.S25E58.1080p.WEB-DL-GRP").Episodes.Should().Equal(_e58);
             Map("Amareto.Next.S26E58.1080p.WEB-DL-GRP").MappedSeasonNumber.Should().Be(26);
         }
 

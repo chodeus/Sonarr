@@ -215,6 +215,12 @@ namespace NzbDrone.Core.Parser
             {
                 remoteEpisode.MappedSeasonNumber = MapSeasonNumber(sceneMapping, seasonNumber, parsedEpisodeInfo.IsSeasonTitle);
 
+                // GetMultiSeasonEpisodes skips a pack's season that maps to none, so its first season that maps stands for the pack
+                if (remoteEpisode.MappedSeasonNumber == null && parsedEpisodeInfo.FullSeason)
+                {
+                    remoteEpisode.MappedSeasonNumber = parsedEpisodeInfo.SeasonNumbers.Skip(1).Select(n => MapSeasonNumber(sceneMapping, n, false)).FirstOrDefault(n => n.HasValue);
+                }
+
                 if (sceneMapping.SceneOrigin == "tvdb")
                 {
                     sceneSource = false;
