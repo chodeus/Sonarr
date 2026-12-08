@@ -17,6 +17,7 @@ import EpisodeQuality from 'Episode/EpisodeQuality';
 import { useEpisodesWithIds } from 'Episode/useEpisode';
 import { icons, kinds, tooltipPositions } from 'Helpers/Props';
 import InteractiveImportModal from 'InteractiveImport/InteractiveImportModal';
+import GrabErrorIcon from 'InteractiveSearch/GrabErrorIcon';
 import Language from 'Language/Language';
 import { QualityModel } from 'Quality/Quality';
 import SeriesTitleLink from 'Series/SeriesTitleLink';
@@ -409,6 +410,10 @@ function QueueRow(props: QueueRowProps) {
                   aria-label={interactiveImportLabel}
                   onPress={handleInteractiveImportPress}
                 />
+              ) : null}
+
+              {isPending && grabError ? (
+                <GrabErrorIcon grabError={grabError} />
               ) : null}
 
               {isPending ? (
