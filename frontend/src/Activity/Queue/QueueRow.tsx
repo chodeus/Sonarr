@@ -177,6 +177,7 @@ function QueueRow(props: QueueRowProps) {
     title,
   });
   const grabLabel = translate('GrabWithTitle', { title });
+  const grabButtonLabel = grabError ? `${grabLabel}: ${grabError}` : grabLabel;
   const removeFromQueueLabel = translate('RemoveFromQueueWithTitle', { title });
 
   return (
@@ -420,10 +421,8 @@ function QueueRow(props: QueueRowProps) {
                 <SpinnerIconButton
                   name={icons.DOWNLOAD}
                   kind={grabError ? kinds.DANGER : kinds.DEFAULT}
-                  title={grabError ?? grabLabel}
-                  aria-label={
-                    grabError ? `${grabLabel}: ${grabError}` : grabLabel
-                  }
+                  title={grabButtonLabel}
+                  aria-label={grabButtonLabel}
                   isSpinning={isGrabbing}
                   onPress={handleGrabPress}
                 />
