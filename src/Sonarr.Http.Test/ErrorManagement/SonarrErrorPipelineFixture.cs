@@ -203,6 +203,7 @@ namespace Sonarr.Http.Test.ErrorManagement
         [TestCase("https%3A%2F%2Ftracker.example%2Fannounce.php%3Ftorrent_pass%3Dfedcba9876543210%26size%3D1", "fedcba9876543210", "%3D(removed)%26size%3D1")]
         [TestCase("https%3A%2F%2Ftracker.example%2Fannounce%3Fuid%3D7%26passkey%3Dfedcba98%26size%3D1", "fedcba98", "%3D(removed)%26size%3D1")]
         [TestCase("https%3A%2F%2Ftrackeruser%3Afedcba98%40tracker.example%2Fannounce", "fedcba98", "https%3A%2F%2F(removed)%40tracker.example%2Fannounce")]
+        [TestCase("https%3A%2F%2Ftracker.example%2Fannounce%3Fpasskey=fedcba98%26size%3D1", "fedcba98", "%3Fpasskey=(removed)%26size%3D1")]
         public async Task should_remove_encoded_tracker_credentials_from_the_answer_when_every_download_client_failed(string tracker, string secret, string kept)
         {
             var magnet = "magnet:?xt=urn:btih:abc&tr=" + tracker;

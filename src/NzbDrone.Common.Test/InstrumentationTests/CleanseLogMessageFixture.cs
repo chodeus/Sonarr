@@ -119,6 +119,8 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=http%3A%2F%2Fuser%3A01233210%40mySecret%40xxx.yyy%2Fannounce")]
         [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce?passkey%3DmySecret%26size%3D1")]
         [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce?uid%3D7&passkey%3DmySecret")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce%3Fpasskey=mySecret%26size%3D1")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce%3Fuid%3D7%26torrent_pass=mySecret")]
 
         // Webhooks - Notifiarr
         [TestCase(@"https://xxx.yyy/api/v1/notification/sonarr/9pr04sg6-0123-3210-imav-eql2tyu8xyui")]
