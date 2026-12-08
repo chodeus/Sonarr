@@ -71,6 +71,8 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         // NzbVortex
         [TestCase(@"HTTP request failed: [500:InternalServerError] [GET] at [http://127.0.0.1:4321/api/nzb/add?sessionid=mySecret&name=Show]")]
         [TestCase(@"Response content (52 bytes): {""loginResult"":""successful"",""sessionID"":""mySecret""}")]
+        [TestCase(@"Response content (88 bytes): {""error"":""bad request"",""url"":""http://127.0.0.1:4321/api/nzb/add?name=Show\u0026sessionid=mySecret""}")]
+        [TestCase(@"{""url"":""http://127.0.0.1:5000/webapi/entry.cgi?api=SYNO.DownloadStation2.Task\u0026_sid=mySecret""}")]
 
         // BroadcastheNet
         [TestCase(@"method: ""getTorrents"", ""params"": [ ""mySecret"",")]
@@ -121,6 +123,9 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce?uid%3D7&passkey%3DmySecret")]
         [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce%3Fpasskey=mySecret%26size%3D1")]
         [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce%3Fuid%3D7%26torrent_pass=mySecret")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce%3Faccess_token%3DmySecret")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce%3Fuid%3D7%26x-auth-token%3DmySecret")]
+        [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2Fsabnzbd%3A8080%2Fapi%3Fmode%3Daddurl%26ma_passwrd%3DmySecret")]
 
         // Webhooks - Notifiarr
         [TestCase(@"https://xxx.yyy/api/v1/notification/sonarr/9pr04sg6-0123-3210-imav-eql2tyu8xyui")]
@@ -171,6 +176,13 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         public void should_keep_the_host_when_the_at_sign_comes_after_it(string message)
         {
             CleanseLogMessage.Cleanse(message).Should().Be(message);
+        }
+
+        [Test]
+        public void should_stop_a_session_id_at_a_json_escaped_separator()
+        {
+            CleanseLogMessage.Cleanse(@"""url"":""http://127.0.0.1:4321/api/nzb/add?sessionid=mySecret\u0026name=Show""")
+                .Should().Be(@"""url"":""http://127.0.0.1:4321/api/nzb/add?sessionid=(removed)\u0026name=Show""");
         }
 
         [TestCase(@"Some message (from 32.2.3.5 user agent)")]

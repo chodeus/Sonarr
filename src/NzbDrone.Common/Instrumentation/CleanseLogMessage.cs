@@ -31,14 +31,14 @@ namespace NzbDrone.Common.Instrumentation
             new(@"\b(\w*)?(_?(?<!use|get_)token|username|passwo?rd)=(?<secret>[^&=]+?)(?= |&|$|;)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
             new(@"-hd.me/torrent/[a-z0-9-]\.[0-9]+\.(?<secret>[0-9a-z]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
 
-            // Download client session IDs, in a query (raw or encoded) or their login's JSON: Download Station's _sid (sid in JSON), NzbVortex's sessionid
-            // the value keeps its encoded characters; after an encoded =, an encoded & ends it
-            new(@"(?<=\?|&|%3f|%26)(_sid|sessionid)(?:=(?<secret>(?:[^&=""\s%]|%[0-9a-f]{2})+)|%3d(?<secret>(?:[^&=""\s%]|%(?!26)[0-9a-f]{2})+))", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
+            // Download client session IDs, in a query (raw, encoded or JSON-escaped) or their login's JSON: Download Station's _sid (sid in JSON), NzbVortex's sessionid
+            // the value keeps its encoded characters; after a raw =, a \ ends it, and after an encoded =, an encoded & ends it
+            new(@"(?<=\?|&|\\u0026|%3f|%26)(_sid|sessionid)(?:=(?<secret>(?:[^&=""\s%\\]|%[0-9a-f]{2})+)|%3d(?<secret>(?:[^&=""\s%]|%(?!26)[0-9a-f]{2})+))", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
             new(@"""(sid|sessionid)""\s*:\s*""(?<secret>[^""]+)""", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
 
             // Percent-encoded query (a magnet's tr), its ? or & encoded or raw, its = encoded (or raw after an encoded ? or &): the generic query rules' keys, not the site-specific ones;
             // the value runs to an & (encoded or raw), keeping encoded characters
-            new(@"(?<=(?<encoded>%3f|%26)|\?|&)(apikey|token|passkey|auth|authkey|user|uid|api|[a-z_]*apikey|account|passwd|torrent_pass|[a-z0-9_.-]*?(?:username|password)|x-plex-token|x-plex-client-identifier)(?(encoded)(?:%3d|=)|%3d)(?<secret>(?:[^&""\s%]|%(?!26)[0-9a-f]{2})+)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
+            new(@"(?<=(?<encoded>%3f|%26)|\?|&)(apikey|[a-z0-9_.-]*?(?<!use|get_)token|passkey|auth|authkey|user|uid|api|[a-z_]*apikey|account|passwd|torrent_pass|[a-z0-9_.-]*?(?:username|passwo?rd)|x-plex-client-identifier)(?(encoded)(?:%3d|=)|%3d)(?<secret>(?:[^&""\s%]|%(?!26)[0-9a-f]{2})+)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
 
             // Trackers Announce Keys; Designed for Qbit Json; should work for all in theory
             new(@"announce(\.php)?(/|%2f|%3fpasskey%3d)(?<secret>[a-z0-9]{16,})|(?:(?<![a-z0-9])|(?<=%2f))(?<secret>[a-z0-9]{16,})(/|%2f)announce", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
