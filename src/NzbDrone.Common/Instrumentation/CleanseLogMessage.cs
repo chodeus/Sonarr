@@ -32,7 +32,8 @@ namespace NzbDrone.Common.Instrumentation
             new(@"-hd.me/torrent/[a-z0-9-]\.[0-9]+\.(?<secret>[0-9a-z]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
 
             // Download client session IDs, in a query (raw or encoded) or their login's JSON: Download Station's _sid (sid in JSON), NzbVortex's sessionid
-            new(@"(?<=\?|&|%3f|%26)(_sid|sessionid)(?:=|%3d)(?<secret>[^&=""\s%]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
+            // the value keeps its encoded characters; after an encoded =, an encoded & ends it
+            new(@"(?<=\?|&|%3f|%26)(_sid|sessionid)(?:=(?<secret>(?:[^&=""\s%]|%[0-9a-f]{2})+)|%3d(?<secret>(?:[^&=""\s%]|%(?!26)[0-9a-f]{2})+))", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
             new(@"""(sid|sessionid)""\s*:\s*""(?<secret>[^""]+)""", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout),
 
             // Percent-encoded query (a magnet's tr), its ? or & encoded or raw: the generic query rules' keys, not the site-specific ones;

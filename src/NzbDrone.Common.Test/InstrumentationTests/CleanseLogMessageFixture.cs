@@ -62,6 +62,10 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"webapi/entry.cgi?api=(removed)&version=2&method=login&account=01233210&passwd=mySecret&format=sid&session=DownloadStation")]
         [TestCase(@"HTTP request failed: [500:InternalServerError] [GET] at [http://127.0.0.1:5000/webapi/entry.cgi?_sid=mySecret&api=SYNO.DownloadStation2.Task&version=2&method=create]")]
         [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2F127.0.0.1%3A5000%2Fwebapi%2Fentry.cgi%3F_sid%3DmySecret%26api%3DSYNO.DownloadStation2.Task")]
+        [TestCase(@"HTTP request failed: [500:InternalServerError] [GET] at [http://127.0.0.1:5000/webapi/entry.cgi?_sid=%2BmySecret&api=SYNO.DownloadStation2.Task]")]
+        [TestCase(@"HTTP request failed: [500:InternalServerError] [GET] at [http://127.0.0.1:5000/webapi/entry.cgi?_sid=01233210%2BmySecret&api=SYNO.DownloadStation2.Task]")]
+        [TestCase(@"HTTP request failed: [500:InternalServerError] [GET] at [http://127.0.0.1:5000/webapi/entry.cgi?_sid=01233210%26mySecret&api=SYNO.DownloadStation2.Task]")]
+        [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2F127.0.0.1%3A5000%2Fwebapi%2Fentry.cgi%3F_sid%3D01233210%252BmySecret%26api%3DSYNO.DownloadStation2.Task")]
         [TestCase(@"Response content (64 bytes): {""data"":{""is_portal_port"":false,""sid"":""mySecret""},""success"":true}")]
 
         // NzbVortex
