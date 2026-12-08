@@ -26,7 +26,7 @@ namespace NzbDrone.Common.Instrumentation
             new(@"\b(\w*)?(_?(?<!use|get_)token|username|passwo?rd)=(?<secret>[^&=]+?)(?= |&|$|;)", RegexOptions.Compiled | RegexOptions.IgnoreCase, MatchTimeout),
             new(@"-hd.me/torrent/[a-z0-9-]\.[0-9]+\.(?<secret>[0-9a-z]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase, MatchTimeout),
 
-            // Percent-encoded query (a magnet's tr): the literal query rules' keys; the value runs to an encoded &, keeping encoded characters
+            // Percent-encoded query (a magnet's tr): the generic query rules' keys, not the site-specific ones; the value runs to an encoded &, keeping encoded characters
             new(@"(?<=%3f|%26)(apikey|token|passkey|auth|authkey|user|uid|api|[a-z_]*apikey|account|passwd|torrent_pass|[a-z0-9_.-]*?(?:username|password)|x-plex-token|x-plex-client-identifier)%3d(?<secret>(?:[^&""\s%]|%(?!26)[0-9a-f]{2})+)", RegexOptions.Compiled | RegexOptions.IgnoreCase, MatchTimeout),
 
             // Trackers Announce Keys; Designed for Qbit Json; should work for all in theory
