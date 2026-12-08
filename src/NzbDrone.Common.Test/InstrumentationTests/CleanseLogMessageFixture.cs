@@ -125,6 +125,8 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"""DownloadURL"":""https:\/\/mySecret:01233210@xxx.yyy\/announce""")]
         [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2FmySecret%3A01233210%26token%3Dx%40xxx.yyy%2Fannounce")]
         [TestCase(@"Unable to connect to tracker http://mySecret:01233210&token=x@xxx.yyy/announce")]
+        [TestCase(@"Unable to connect to tracker http://user:01233210&tr=mySecret@xxx.yyy/announce")]
+        [TestCase(@"{""magnet"":""magnet:?xt=urn:btih:abc"",""tracker"":""http://user:01233210&dn=mySecret@xxx.yyy/announce""}")]
         [TestCase(@"Unable to connect to tracker http://user:01233210@mySecret@localhost/announce")]
         [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=http%3A%2F%2Fuser%3A01233210%40mySecret%40xxx.yyy%2Fannounce")]
         [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce?passkey%3DmySecret%26size%3D1")]
