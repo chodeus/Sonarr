@@ -450,7 +450,7 @@ namespace NzbDrone.Core.Parser
             return episodes.DistinctBy(e => e.Id).ToList();
         }
 
-        private static int? MapSeasonNumber(SceneMapping sceneMapping, int? seasonNumber, bool isSeasonTitle)
+        private int? MapSeasonNumber(SceneMapping sceneMapping, int? seasonNumber, bool isSeasonTitle)
         {
             var mappedSeasonNumber = seasonNumber;
 
@@ -471,16 +471,9 @@ namespace NzbDrone.Core.Parser
                 }
             }
 
-            if (sceneMapping.SceneOrigin != "tvdb" &&
-                sceneMapping.Type == "XemService" &&
-                sceneMapping.SceneSeasonNumber.NonNegative().HasValue &&
-                seasonNumber == 1 &&
-                sceneMapping.SceneSeasonNumber != seasonNumber)
-            {
-                mappedSeasonNumber = sceneMapping.SceneSeasonNumber.Value;
-            }
+            var xemSeasonNumber = seasonNumber.HasValue ? _sceneMappingService.MapReleaseSeasonNumber(sceneMapping, seasonNumber.Value) : null;
 
-            return mappedSeasonNumber;
+            return xemSeasonNumber ?? mappedSeasonNumber;
         }
 
         public ParsedEpisodeInfo ParseSpecialEpisodeTitle(ParsedEpisodeInfo parsedEpisodeInfo, string releaseTitle, Series series)

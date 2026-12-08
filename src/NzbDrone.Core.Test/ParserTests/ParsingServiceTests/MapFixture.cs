@@ -369,6 +369,10 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
                 .Setup(s => s.FindSceneMapping(_parsedEpisodeInfo.SeriesTitle, _parsedEpisodeInfo.ReleaseTitle, _parsedEpisodeInfo.SeasonNumbers.First()))
                 .Returns(sceneMapping);
 
+            Mocker.GetMock<ISceneMappingService>()
+                .Setup(s => s.MapReleaseSeasonNumber(sceneMapping, 1))
+                .Returns(2);
+
             var result = Subject.Map(_parsedEpisodeInfo, _series);
 
             result.MappedSeasonNumber.Should().Be(sceneMapping.SceneSeasonNumber);

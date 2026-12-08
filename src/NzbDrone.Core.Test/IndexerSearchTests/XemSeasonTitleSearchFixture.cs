@@ -26,6 +26,7 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
     public class XemSeasonTitleSearchFixture : CoreTest<ReleaseSearchService>
     {
         private Series _series;
+        private Episode _scene24E58;
         private Episode _e58;
         private Episode _e59;
         private List<Episode> _episodes;
@@ -46,6 +47,7 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
                 .With(s => s.Tags = new HashSet<int>())
                 .Build();
 
+            _scene24E58 = new Episode { Id = 2, SeriesId = 1, SeasonNumber = 19, EpisodeNumber = 58, SceneSeasonNumber = 24, SceneEpisodeNumber = 58, AirDateUtc = DateTime.UtcNow.AddDays(-400) };
             _e58 = new Episode { Id = 3, SeriesId = 1, SeasonNumber = 20, EpisodeNumber = 58, SceneSeasonNumber = 25, SceneEpisodeNumber = 58, AirDateUtc = DateTime.UtcNow.AddDays(-14) };
             _e59 = new Episode { Id = 4, SeriesId = 1, SeasonNumber = 20, EpisodeNumber = 59, SceneSeasonNumber = 25, SceneEpisodeNumber = 59, AirDateUtc = DateTime.UtcNow.AddDays(-7) };
 
@@ -68,8 +70,9 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
             seriesService.Setup(s => s.FindAllByTitle(It.IsAny<string>())).Returns(new List<Series>());
             seriesService.Setup(s => s.FindAllByTitle(It.IsAny<string>(), It.IsAny<int>())).Returns(new List<Series>());
 
-            _episodes = new List<Episode> { _e58, _e59 };
+            _episodes = new List<Episode> { _scene24E58, _e58, _e59 };
             var episodeService = Mocker.GetMock<IEpisodeService>();
+            episodeService.Setup(s => s.GetEpisodeBySeries(1)).Returns(_episodes);
             episodeService.Setup(s => s.GetEpisodesBySeason(1, It.IsAny<int>()))
                           .Returns<int, int>((_, season) => _episodes.Where(e => e.SeasonNumber == season).ToList());
             episodeService.Setup(s => s.GetEpisodesBySceneSeason(1, It.IsAny<int>()))
@@ -139,6 +142,16 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
         private static DownloadDecision Decision(List<DownloadDecision> decisions, string releaseTitle)
         {
             return decisions.Should().ContainSingle(d => d.RemoteEpisode.Release.Title == releaseTitle).Subject;
+        }
+
+        private RemoteEpisode Map(string releaseTitle)
+        {
+            return Mocker.Resolve<IParsingService>().Map(Parser.Parser.ParseTitle(releaseTitle), _series);
+        }
+
+        private static SceneMapping[] InOrder(bool swap, SceneMapping first, SceneMapping second)
+        {
+            return swap ? [second, first] : [first, second];
         }
 
         [Test]
@@ -259,14 +272,87 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
             SearchedSeasons("Amareto").Should().Equal(25);
         }
 
-        [Test]
-        public async Task episode_search_keeps_the_scene_season_for_a_name_under_several_scene_seasons()
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task episode_search_sends_the_release_season_of_a_title_under_several_scene_seasons(bool swap)
         {
-            GivenMappings(Xem("Amareto Next", 25), Xem("Amareto Next", 26));
+            GivenMappings(InOrder(swap, Xem("Amareto Next", 24), Xem("Amareto Next", 25)));
+            GivenReleases("Amareto Next", "Amareto.Next.S02E58.1080p.WEB-DL-GRP", "Amareto.Next.S01E58.1080p.WEB-DL-GRP");
 
-            await Subject.EpisodeSearch(_e58, false, false);
+            var decisions = await Subject.EpisodeSearch(_e58, false, false);
 
-            SearchedSeasons("Amareto Next").Should().Equal(25);
+            SearchedSeasons("Amareto Next").Should().Equal(2, 25);
+
+            var season2 = Decision(decisions, "Amareto.Next.S02E58.1080p.WEB-DL-GRP");
+            season2.Rejections.Should().BeEmpty();
+            season2.RemoteEpisode.Episodes.Should().Equal(_e58);
+
+            var season1 = Decision(decisions, "Amareto.Next.S01E58.1080p.WEB-DL-GRP");
+            season1.RemoteEpisode.Episodes.Should().Equal(_scene24E58);
+            season1.Rejections.Select(r => r.Reason).Should().Contain(DownloadRejectionReason.WrongSeason);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task episode_search_rejects_a_release_season_pack_or_other_episode_for_what_it_is(bool swap)
+        {
+            GivenMappings(InOrder(swap, Xem("Amareto Next", 24), Xem("Amareto Next", 25)));
+            GivenReleases("Amareto Next", "Amareto.Next.S02.1080p.WEB-DL-GRP", "Amareto.Next.S02E59.1080p.WEB-DL-GRP");
+
+            var decisions = await Subject.EpisodeSearch(_e58, false, false);
+
+            Decision(decisions, "Amareto.Next.S02.1080p.WEB-DL-GRP").Rejections.Select(r => r.Reason).Should().Equal(DownloadRejectionReason.FullSeason);
+            Decision(decisions, "Amareto.Next.S02E59.1080p.WEB-DL-GRP").Rejections.Select(r => r.Reason).Should().NotBeEmpty().And.OnlyContain(r => r == DownloadRejectionReason.WrongEpisode);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task season_search_sends_the_release_season_of_a_title_under_several_scene_seasons(bool swap)
+        {
+            GivenMappings(InOrder(swap, Xem("Amareto Next", 24), Xem("Amareto Next", 25)));
+            GivenReleases("Amareto Next", "Amareto.Next.S02.1080p.WEB-DL-GRP", "Amareto.Next.S01.1080p.WEB-DL-GRP");
+
+            var decisions = await Subject.SeasonSearch(1, 20, false, false, false, false);
+
+            SearchedSeasons("Amareto Next").Should().Equal(2, 25);
+
+            var season2 = Decision(decisions, "Amareto.Next.S02.1080p.WEB-DL-GRP");
+            season2.Rejections.Should().BeEmpty();
+            season2.RemoteEpisode.Episodes.Should().Equal(_e58, _e59);
+
+            var season1 = Decision(decisions, "Amareto.Next.S01.1080p.WEB-DL-GRP");
+            season1.RemoteEpisode.Episodes.Should().Equal(_scene24E58);
+            season1.Rejections.Select(r => r.Reason).Should().Contain(DownloadRejectionReason.WrongSeason);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void a_multi_season_pack_of_a_title_under_several_scene_seasons_maps_each_season(bool swap)
+        {
+            GivenMappings(InOrder(swap, Xem("Amareto Next", 24), Xem("Amareto Next", 25)));
+
+            Map("Amareto.Next.S01-S02.1080p.WEB-DL-GRP").Episodes.Should().BeEquivalentTo(new[] { _scene24E58, _e58, _e59 });
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void S01_of_a_title_with_an_unnumbered_services_row_maps_to_its_xem_season(bool swap)
+        {
+            GivenMappings(InOrder(swap, Xem("Amareto Next", 25), new SceneMapping { Title = "Amareto Next", SceneSeasonNumber = -1, SeasonNumber = -1, Type = "ServicesProvider" }));
+
+            Map("Amareto.Next.S01E58.1080p.WEB-DL-GRP").Episodes.Should().Equal(_e58);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void S01_of_a_title_with_an_all_seasons_row_stays_season_1(bool swap)
+        {
+            GivenMappings(InOrder(swap, Xem("Amareto Next", 25), Xem("Amareto Next", -1)));
+
+            var remoteEpisode = Map("Amareto.Next.S01E58.1080p.WEB-DL-GRP");
+
+            remoteEpisode.MappedSeasonNumber.Should().Be(1);
+            remoteEpisode.Episodes.Should().BeEmpty();
         }
 
         [Test]
