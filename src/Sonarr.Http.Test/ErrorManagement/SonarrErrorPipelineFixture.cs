@@ -200,19 +200,20 @@ namespace Sonarr.Http.Test.ErrorManagement
             ExceptionVerification.ExpectedWarns(1);
         }
 
-        [TestCase("announce.php%3Ftorrent_pass%3D", "fedcba9876543210")]
-        [TestCase("announce%3Fuid%3D7%26passkey%3D", "fedcba98")]
-        public async Task should_remove_an_encoded_tracker_key_from_the_answer_when_every_download_client_failed(string announce, string secret)
+        [TestCase("https%3A%2F%2Ftracker.example%2Fannounce.php%3Ftorrent_pass%3Dfedcba9876543210%26size%3D1", "fedcba9876543210", "%3D(removed)%26size%3D1")]
+        [TestCase("https%3A%2F%2Ftracker.example%2Fannounce%3Fuid%3D7%26passkey%3Dfedcba98%26size%3D1", "fedcba98", "%3D(removed)%26size%3D1")]
+        [TestCase("https%3A%2F%2Ftrackeruser%3Afedcba98%40tracker.example%2Fannounce", "fedcba98", "https%3A%2F%2F(removed)%40tracker.example%2Fannounce")]
+        public async Task should_remove_encoded_tracker_credentials_from_the_answer_when_every_download_client_failed(string tracker, string secret, string kept)
         {
-            var magnet = $"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.example%2F{announce}{secret}%26size%3D1";
+            var magnet = "magnet:?xt=urn:btih:abc&tr=" + tracker;
             var clientError = new DownloadClientException("Deluge failed to add magnet " + magnet);
             var exception = new DownloadClientUnavailableException("All '{0}' download clients failed: {1}", DownloadProtocol.Torrent, $"Deluge: {clientError.Message}");
 
             var result = await HandleWithDescription(exception);
 
             result.Status.Should().Be(HttpStatusCode.ServiceUnavailable);
-            result.Message.Should().StartWith("All 'Torrent' download clients failed: Deluge: Deluge failed to add magnet magnet:?xt=urn:btih:abc").And.Contain("%3D(removed)%26size%3D1").And.NotContain(secret);
-            result.Description.Should().Contain("%3D(removed)%26size%3D1").And.NotContain(secret);
+            result.Message.Should().StartWith("All 'Torrent' download clients failed: Deluge: Deluge failed to add magnet magnet:?xt=urn:btih:abc").And.Contain(kept).And.NotContain(secret);
+            result.Description.Should().Contain(kept).And.NotContain(secret);
             ExceptionVerification.ExpectedWarns(1);
         }
 

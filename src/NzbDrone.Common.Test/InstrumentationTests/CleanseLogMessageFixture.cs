@@ -97,6 +97,11 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"https://prowlarr.yyy/1/download?link=https%3A%2F%2Findexer.yyy%2Fapi%3Ft%3Dget%26apikey%3Dab%2BmySecret%26id%3D5")]
         [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2Fsabnzbd%3A8080%2Fapi%3Fmode%3Daddurl%26ma_username%3DmySecret%26ma_password%3D01233210")]
         [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2Fplex%3A32400%2Flibrary%3FX-Plex-Token%3DmySecret%26X-Plex-Client-Identifier%3D01233210")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2FmySecret%3A01233210%40xxx.yyy%2Fannounce")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fuser%3Apa%2540ss%26mySecret%40xxx.yyy%2Fannounce")]
+        [TestCase(@"Unable to connect to tracker http://mySecret:01233210@192.168.1.5:6969/announce")]
+        [TestCase(@"Unable to connect to tracker http://mySecret:01233210@xxx.yyy/announce")]
+        [TestCase(@"""DownloadURL"":""https:\/\/mySecret:01233210@xxx.yyy\/announce""")]
 
         // Webhooks - Notifiarr
         [TestCase(@"https://xxx.yyy/api/v1/notification/sonarr/9pr04sg6-0123-3210-imav-eql2tyu8xyui")]
@@ -131,6 +136,19 @@ namespace NzbDrone.Common.Test.InstrumentationTests
             cleansedMessage.Should().Contain("shouldkeep1");
             cleansedMessage.Should().Contain("shouldkeep2");
             cleansedMessage.Should().Contain("shouldkeep3");
+        }
+
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=udp%3A%2F%2Ftracker.yyy%3A1337&dn=Show%40Group")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy%2Fu%40ser")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy%3Fu%3Dme%40x")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy%23me%40x")]
+        [TestCase(@"http://tracker.yyy:6969/u@ser")]
+        [TestCase(@"http://tracker.yyy:6969?u=me@x")]
+        [TestCase(@"http://tracker.yyy:6969#me@x")]
+        [TestCase(@"Unable to reach http://tracker.yyy:6969 for me@x")]
+        public void should_keep_the_host_when_the_at_sign_comes_after_it(string message)
+        {
+            CleanseLogMessage.Cleanse(message).Should().Be(message);
         }
 
         [TestCase(@"Some message (from 32.2.3.5 user agent)")]
