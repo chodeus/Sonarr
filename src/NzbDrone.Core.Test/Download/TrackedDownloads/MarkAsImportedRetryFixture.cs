@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
 using NLog;
@@ -207,6 +208,9 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
 
             _listed = false;
             Refresh();
+
+            Logged("Info").Should().Equal("Info|Stopped trying to mark Series.Title.S01E01.720p.HDTV-Sonarr as imported in Seedbox qBit: the client no longer lists it");
+
             _listed = true;
             Refresh();
 
@@ -227,6 +231,69 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
 
             VerifyMarked(1);
             Logged("Warn").Should().HaveCount(1);
+            Logged("Info").Should().Equal("Info|Stopped trying to mark Series.Title.S01E01.720p.HDTV-Sonarr as imported in Seedbox qBit: Sonarr no longer counts it as imported");
+        }
+
+        [Test]
+        public void should_keep_a_failure_that_another_import_records_while_a_retry_runs()
+        {
+            var calls = 0;
+            _client.Setup(c => c.MarkItemAsImported(It.IsAny<DownloadClientItem>()))
+                   .Callback(() =>
+                   {
+                       var call = ++calls;
+
+                       if (call == 2)
+                       {
+                           Import();
+                       }
+
+                       if (call is 1 or 3)
+                       {
+                           throw new DownloadClientException("qBittorrent refused to set category \"tv-imported\"");
+                       }
+                   });
+
+            Refresh();
+            Import();
+            Refresh();
+
+            VerifyMarked(3);
+            Logged("Info").Should().Equal("Info|Marked Series.Title.S01E01.720p.HDTV-Sonarr as imported in Seedbox qBit on retry 1");
+
+            Refresh();
+
+            VerifyMarked(4);
+        }
+
+        [Test]
+        public void should_not_retry_a_download_from_two_refreshes_at_once()
+        {
+            Task otherRefresh = null;
+            var calls = 0;
+            _client.Setup(c => c.MarkItemAsImported(It.IsAny<DownloadClientItem>()))
+                   .Callback(() =>
+                   {
+                       var call = ++calls;
+
+                       if (call == 1)
+                       {
+                           throw new DownloadClientException("qBittorrent refused to set category \"tv-imported\"");
+                       }
+
+                       if (call == 2)
+                       {
+                           otherRefresh = Task.Run(Refresh);
+                           otherRefresh.Wait(500);
+                       }
+                   });
+
+            Refresh();
+            Import();
+            Refresh();
+            otherRefresh.Wait(5000).Should().BeTrue();
+
+            VerifyMarked(2);
         }
 
         [Test]

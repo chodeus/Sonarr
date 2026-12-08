@@ -20,6 +20,7 @@ namespace NzbDrone.Core.Download
         private readonly ITrackedDownloadService _trackedDownloadService;
         private readonly Logger _logger;
         private readonly ConcurrentDictionary<string, FailedMark> _failedMarks = new();
+        private readonly object _retryLock = new();
 
         public MarkAsImportedService(ITrackedDownloadService trackedDownloadService, Logger logger)
         {
@@ -43,7 +44,7 @@ namespace NzbDrone.Core.Download
             }
             catch (Exception e)
             {
-                _failedMarks[item.DownloadId] = new FailedMark(downloadClient.Definition.Id, 0);
+                _failedMarks[item.DownloadId] = new FailedMark(downloadClient.Definition.Id, item.Title, 0);
                 _logger.Warn(e, "Couldn't mark {0} as imported in {1}. Sonarr will try again each time {1} answers, up to {2} times.", item.Title, downloadClient.Definition.Name, MaxRetries);
             }
         }
@@ -53,18 +54,30 @@ namespace NzbDrone.Core.Download
         {
             var clientId = downloadClient.Definition.Id;
 
-            foreach (var failedMark in _failedMarks.Where(f => f.Value.DownloadClientId == clientId).ToList())
+            lock (_retryLock)
             {
-                var trackedDownload = _trackedDownloadService.Find(failedMark.Key);
-
-                if (trackedDownload is not { State: TrackedDownloadState.Imported })
+                foreach (var failedMark in _failedMarks.Where(f => f.Value.DownloadClientId == clientId).ToList())
                 {
-                    _failedMarks.TryRemove(failedMark);
-                    continue;
+                    RetryOrForget(downloadClient, failedMark);
                 }
-
-                Retry(downloadClient, trackedDownload.DownloadItem, failedMark);
             }
+        }
+
+        private void RetryOrForget(IDownloadClient downloadClient, KeyValuePair<string, FailedMark> failedMark)
+        {
+            var trackedDownload = _trackedDownloadService.Find(failedMark.Key);
+
+            if (trackedDownload is not { State: TrackedDownloadState.Imported })
+            {
+                _failedMarks.TryRemove(failedMark);
+                _logger.Info("Stopped trying to mark {0} as imported in {1}: {2}",
+                    failedMark.Value.Title,
+                    downloadClient.Definition.Name,
+                    trackedDownload == null ? "the client no longer lists it" : "Sonarr no longer counts it as imported");
+                return;
+            }
+
+            Retry(downloadClient, trackedDownload.DownloadItem, failedMark);
         }
 
         private void Retry(IDownloadClient downloadClient, DownloadClientItem item, KeyValuePair<string, FailedMark> failedMark)
@@ -81,7 +94,7 @@ namespace NzbDrone.Core.Download
             {
                 if (retry < MaxRetries)
                 {
-                    _failedMarks.TryUpdate(failedMark.Key, failedMark.Value with { Retries = retry }, failedMark.Value);
+                    _failedMarks.TryUpdate(failedMark.Key, new FailedMark(failedMark.Value.DownloadClientId, failedMark.Value.Title, retry), failedMark.Value);
                     _logger.Warn(e, "Couldn't mark {0} as imported in {1} (retry {2} of {3})", item.Title, downloadClient.Definition.Name, retry, MaxRetries);
                     return;
                 }
@@ -91,6 +104,19 @@ namespace NzbDrone.Core.Download
             }
         }
 
-        private sealed record FailedMark(int DownloadClientId, int Retries);
+        // A class, not a record: TryUpdate and TryRemove must match this instance, never an equal one a later Mark stored.
+        private sealed class FailedMark
+        {
+            public FailedMark(int downloadClientId, string title, int retries)
+            {
+                DownloadClientId = downloadClientId;
+                Title = title;
+                Retries = retries;
+            }
+
+            public int DownloadClientId { get; }
+            public string Title { get; }
+            public int Retries { get; }
+        }
     }
 }
