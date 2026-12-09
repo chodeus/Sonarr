@@ -7,7 +7,6 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using FluentAssertions;
 using FluentValidation;
-using FluentValidation.Results;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using NLog;
@@ -33,6 +32,12 @@ namespace Sonarr.Http.Test.ErrorManagement
 
         private readonly ReleaseInfo _release = new() { Title = "Show.Name.S01E05.1080p.WEB-DL-Group" };
         private MemoryTarget _logs;
+
+        private class IndexerUrl
+        {
+            public string BaseUrl { get; set; }
+            public int Priority { get; set; }
+        }
 
         [SetUp]
         public void CaptureLogs()
@@ -310,20 +315,21 @@ namespace Sonarr.Http.Test.ErrorManagement
         }
 
         [Test]
-        public async Task should_remove_a_key_from_an_attempted_value_and_keep_one_that_is_not_text()
+        public async Task should_remove_a_key_from_a_refused_value_and_keep_one_that_is_not_text()
         {
-            var failures = new List<ValidationFailure>
-            {
-                new("Url", "'Url' is not a valid URL.", $"https://indexer.example/api?apikey={ApiKey}"),
-                new("Priority", "'Priority' must be between 1 and 50.", 51)
-            };
+            var validator = new InlineValidator<IndexerUrl>();
+            validator.RuleFor(c => c.BaseUrl).ValidRootUrl();
+            validator.RuleFor(c => c.Priority).InclusiveBetween(1, 50);
+            var failures = (await validator.ValidateAsync(new IndexerUrl { BaseUrl = $"indexer.example/api?apikey={ApiKey}", Priority = 51 })).Errors;
 
             var (status, body) = await Answer(new ValidationException(failures));
 
             status.Should().Be(HttpStatusCode.BadRequest);
-            body[0].GetProperty("attemptedValue").GetString().Should().Be("https://indexer.example/api?apikey=(removed)");
+            body.GetRawText().Should().NotContain(ApiKey);
+            body[0].GetProperty("attemptedValue").GetString().Should().Be("indexer.example/api?apikey=(removed)");
+            body[0].GetProperty("formattedMessagePlaceholderValues").GetProperty("propertyValue").GetString().Should().Be("indexer.example/api?apikey=(removed)");
             body[1].GetProperty("attemptedValue").GetInt32().Should().Be(51);
-            body[1].GetProperty("errorMessage").GetString().Should().Be("'Priority' must be between 1 and 50.");
+            body[1].GetProperty("formattedMessagePlaceholderValues").GetProperty("propertyValue").GetInt32().Should().Be(51);
             ExceptionVerification.ExpectedWarns(1);
         }
 

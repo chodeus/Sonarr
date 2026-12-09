@@ -41,7 +41,7 @@ namespace Sonarr.Http.ErrorManagement
             }
         }
 
-        // Logs are cleansed by their targets, answers are not: a client's error can carry its URL with an API key
+        // ErrorModel cleanses this message when the error pipeline answers with it
         private static NzbDroneClientException Answer(string message)
         {
             return new NzbDroneClientException(HttpStatusCode.Conflict, message);
