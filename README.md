@@ -74,6 +74,10 @@
   - When the post-import category change fails after an automatic import, Sonarr now logs a warning with the client's message and tries again as the download client answers later queue refreshes, up to 5 times. After the 5th failed retry it logs an error naming the download and the client, saying to set its post-import category or tags by hand.
   - A refresh the client doesn't answer neither retries nor uses up a retry. A download is dropped from the retries, with an Info line saying why, when the client no longer lists it, it was grabbed again, or the client no longer has a post-import category or tags.
   - Retries are kept in memory, so a restart forgets them.
+- **Every error answer leaves without the keys it can carry** — branch [`fix/error-answer-cleanse`](https://github.com/chodeus/Sonarr/tree/fix/error-answer-cleanse), built on `fix/grab-failure-responses`, not submitted
+  - Only a failed grab's answer and a download client error's were cleansed. Every other error answer carried the exception's message and stack trace as they came: a failed indexer test's message holds the request URL with its API key, and a failed download client test's holds the client's URL with its API key or password. Test All and API errors such as Bad Request carried the same text.
+  - Every answer the error pipeline sends is now cleansed as the log is, and so are the validation answer and Test All's answer (API v3 and v5), which keep their other fields.
+  - A validation answer no longer sends back the value a check refused when that value is text: it can be a stored password the UI shows as `********`, which no cleanse rule matches. A refused number is still sent, and the UI shows the message either way.
 
 ## How the build works
 
