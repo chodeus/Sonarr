@@ -115,7 +115,12 @@ namespace NzbDrone.Core.Download
 
         public IDownloadClient Get(int id)
         {
-            return Find(id) ?? throw new InvalidOperationException($"Download client {id} is disabled, deleted or has invalid settings");
+            return Find(id) ?? throw new InvalidOperationException(NotAvailable(id.ToString()));
+        }
+
+        public static string NotAvailable(string client)
+        {
+            return $"Download client {client} is disabled, deleted or has invalid settings";
         }
 
         public IDownloadClient Find(int id)

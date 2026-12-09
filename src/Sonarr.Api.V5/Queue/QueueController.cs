@@ -408,7 +408,7 @@ namespace Sonarr.Api.V5.Queue
         private IDownloadClient DownloadClient(TrackedDownload trackedDownload)
         {
             return _downloadClientProvider.Find(trackedDownload.DownloadClient) ??
-                   throw new BadRequestException($"Download client {trackedDownload.DownloadItem.DownloadClientInfo.Name} is disabled, deleted or has invalid settings");
+                   throw new BadRequestException(DownloadClientProvider.NotAvailable(trackedDownload.DownloadItem.DownloadClientInfo.Name));
         }
 
         private TrackedDownload GetTrackedDownload(int queueId)
