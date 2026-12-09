@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Data.SQLite;
 using System.Net;
 using System.Threading.Tasks;
 using FluentValidation;
+using FluentValidation.Results;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using NLog;
@@ -11,6 +13,7 @@ using NzbDrone.Common.Serializer;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Download.Clients;
 using NzbDrone.Core.Exceptions;
+using NzbDrone.Core.Validation;
 using Sonarr.Http.Exceptions;
 
 namespace Sonarr.Http.ErrorManagement
@@ -52,6 +55,7 @@ namespace Sonarr.Http.ErrorManagement
 
                 response.StatusCode = (int)HttpStatusCode.BadRequest;
                 response.ContentType = "application/json";
+                Cleanse(validationException.Errors);
                 await response.WriteAsync(STJson.ToJson(validationException.Errors));
                 return;
             }
@@ -89,15 +93,15 @@ namespace Sonarr.Http.ErrorManagement
             {
                 statusCode = grabFailure.StatusCode;
                 errorModel.Message = grabFailure.Message;
-                errorModel.Description = CleanseLogMessage.Cleanse(exception.ToString());
+                errorModel.Description = exception.ToString();
             }
             else if (exception is DownloadClientException)
             {
                 _logger.Warn(exception, "[{0} {1}] {2}", context.Request.Method, context.Request.Path, exception.Message);
 
                 statusCode = HttpStatusCode.ServiceUnavailable;
-                errorModel.Message = CleanseLogMessage.Cleanse(exception.Message);
-                errorModel.Description = CleanseLogMessage.Cleanse(exception.ToString());
+                errorModel.Message = exception.Message;
+                errorModel.Description = exception.ToString();
             }
             else
             {
@@ -105,6 +109,25 @@ namespace Sonarr.Http.ErrorManagement
             }
 
             await errorModel.WriteToResponse(response, statusCode);
+        }
+
+        // In place: the answer must serialize the thrower's own list, whose element type keeps NzbDroneValidationFailure's fields.
+        private static void Cleanse(IEnumerable<ValidationFailure> failures)
+        {
+            foreach (var failure in failures)
+            {
+                failure.ErrorMessage = CleanseLogMessage.Cleanse(failure.ErrorMessage);
+
+                if (failure.AttemptedValue is string attemptedValue)
+                {
+                    failure.AttemptedValue = CleanseLogMessage.Cleanse(attemptedValue);
+                }
+
+                if (failure is NzbDroneValidationFailure nzbDroneFailure)
+                {
+                    nzbDroneFailure.DetailedDescription = CleanseLogMessage.Cleanse(nzbDroneFailure.DetailedDescription);
+                }
+            }
         }
     }
 }
