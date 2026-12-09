@@ -344,31 +344,48 @@ namespace NzbDrone.Core.Download.Pending
         // Takes the target from the releases it compares, so a reload between two reads can't map them differently
         private void RemoveWithItsEpisodes(PendingRelease targetItem, List<PendingRelease> pendingReleases)
         {
-            var releasesToRemove = pendingReleases.Where(c => c.SeriesId == targetItem.SeriesId && IsForSameEpisodes(c, targetItem));
+            // The release itself goes whatever numbers it carries: one with none shares no numbering even with itself
+            var releasesToRemove = pendingReleases.Where(c => c.Id == targetItem.Id || (c.SeriesId == targetItem.SeriesId && IsForSameEpisodes(c, targetItem)));
 
             _repository.DeleteMany(releasesToRemove.Select(c => c.Id));
 
             UpdatePendingReleases();
         }
 
-        // As the v5 queue groups them, by the episodes they map to, unless either may have left a number unmapped
+        // Mapped episodes decide only where the numbers both releases carry agree; one that doesn't map compares every parsed number
         private static bool IsForSameEpisodes(PendingRelease release, PendingRelease targetItem)
         {
-            if (MapsAsManyEpisodesAsNumbers(release) && MapsAsManyEpisodesAsNumbers(targetItem))
-            {
-                return release.RemoteEpisode.Episodes.Select(e => e.Id).Order().SequenceEqual(targetItem.RemoteEpisode.Episodes.Select(e => e.Id).Order());
-            }
-
-            // Daily, anime and special releases can parse to no season or episode numbers
             var info = release.ParsedEpisodeInfo;
             var target = targetItem.ParsedEpisodeInfo;
 
+            if (MapsAsManyEpisodesAsNumbers(release) && MapsAsManyEpisodesAsNumbers(targetItem))
+            {
+                return release.RemoteEpisode.Episodes.Select(e => e.Id).Order().SequenceEqual(targetItem.RemoteEpisode.Episodes.Select(e => e.Id).Order()) &&
+                       SharedNumbersAgree(info, target);
+            }
+
+            // Daily, anime and special releases can parse to no season or episode numbers
             return info.SeasonNumbers.SequenceEqual(target.SeasonNumbers) &&
                    info.EpisodeNumbers.SequenceEqual(target.EpisodeNumbers) &&
                    info.AbsoluteEpisodeNumbers.SequenceEqual(target.AbsoluteEpisodeNumbers) &&
                    info.SpecialAbsoluteEpisodeNumbers.SequenceEqual(target.SpecialAbsoluteEpisodeNumbers) &&
                    info.AirDate == target.AirDate &&
                    info.DailyPart == target.DailyPart;
+        }
+
+        // Fails closed: one scene number can map to several episodes, so releases numbered apart, or with no numbering in common, differ
+        private static bool SharedNumbersAgree(ParsedEpisodeInfo info, ParsedEpisodeInfo target)
+        {
+            var shared = new (bool Both, bool Agree)[]
+            {
+                (info.FullSeason && target.FullSeason, info.SeasonNumbers.SequenceEqual(target.SeasonNumbers)),
+                (info.EpisodeNumbers.Any() && target.EpisodeNumbers.Any(), info.SeasonNumbers.SequenceEqual(target.SeasonNumbers) && info.EpisodeNumbers.SequenceEqual(target.EpisodeNumbers)),
+                (info.AbsoluteEpisodeNumbers.Any() && target.AbsoluteEpisodeNumbers.Any(), info.AbsoluteEpisodeNumbers.SequenceEqual(target.AbsoluteEpisodeNumbers)),
+                (info.SpecialAbsoluteEpisodeNumbers.Any() && target.SpecialAbsoluteEpisodeNumbers.Any(), info.SpecialAbsoluteEpisodeNumbers.SequenceEqual(target.SpecialAbsoluteEpisodeNumbers)),
+                (info.IsDaily && target.IsDaily, info.AirDate == target.AirDate && info.DailyPart == target.DailyPart)
+            }.Where(f => f.Both).ToList();
+
+            return shared.Any() && shared.All(f => f.Agree);
         }
 
         // Fewer episodes than parsed numbers can mean one didn't map: fail closed on the parsed numbers
