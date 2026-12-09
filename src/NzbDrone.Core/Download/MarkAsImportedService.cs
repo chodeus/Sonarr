@@ -46,7 +46,7 @@ namespace NzbDrone.Core.Download
             catch (Exception e)
             {
                 _failedMarks[item.DownloadId] = new FailedMark(downloadClient.Definition.Id, item.Title, 0);
-                _logger.Warn(e, "Couldn't mark {0} as imported in {1}. Sonarr will try again each time {1} answers, up to {2} times.", item.Title, downloadClient.Definition.Name, MaxRetries);
+                _logger.Warn(e, "Couldn't mark {0} as imported in {1}. Sonarr will try again, up to {2} times, as {1} answers later refreshes.", item.Title, downloadClient.Definition.Name, MaxRetries);
             }
         }
 

@@ -140,7 +140,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             Import();
 
             VerifyMarked(1);
-            Logged("Warn").Should().Equal("Warn|Couldn't mark Series.Title.S01E01.720p.HDTV-Sonarr as imported in Seedbox qBit. Sonarr will try again each time Seedbox qBit answers, up to 5 times.");
+            Logged("Warn").Should().Equal("Warn|Couldn't mark Series.Title.S01E01.720p.HDTV-Sonarr as imported in Seedbox qBit. Sonarr will try again, up to 5 times, as Seedbox qBit answers later refreshes.");
 
             Refresh();
 
