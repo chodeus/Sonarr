@@ -26,6 +26,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         private static readonly DateTime PublishDate = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
 
         private Series _series;
+        private Series _otherSeries;
         private HashSet<int> _unmappedEpisodes;
         private HashSet<string> _sceneSwapped;
 
@@ -48,18 +49,20 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
                 }
             };
 
+            _otherSeries = new Series { Id = 2, Title = "Other", QualityProfile = _series.QualityProfile };
+
             Mocker.SetConstant<IPendingReleaseRepository>(Mocker.Resolve<PendingReleaseRepository>());
 
             Mocker.GetMock<ISeriesService>()
                   .Setup(s => s.GetSeries(It.IsAny<IEnumerable<int>>()))
-                  .Returns(() => new List<Series> { _series });
+                  .Returns(() => new List<Series> { _series, _otherSeries });
 
             Mocker.GetMock<IParsingService>()
                   .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<Series>()))
                   .Returns((ParsedEpisodeInfo info, Series series) =>
                   {
                       var episodes = info.EpisodeNumbers.Where(e => !_unmappedEpisodes.Contains(e))
-                                                        .Select(e => new Episode { Id = 100 + e, SeasonNumber = 1, EpisodeNumber = e })
+                                                        .Select(e => new Episode { Id = (series.Id * 1000) - 900 + e, SeasonNumber = 1, EpisodeNumber = e })
                                                         .ToList();
 
                       if (_sceneSwapped.Contains(info.ReleaseTitle))
@@ -150,6 +153,19 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         }
 
         [Test]
+        public void should_keep_another_series_release_for_the_same_numbers_when_removing_by_queue_id()
+        {
+            GivenPending("Series.S01E01.720p.HDTV", Episodes(1), Quality.HDTV720p);
+            GivenPending("Other.S01E01.720p.HDTV", Episodes(1), Quality.HDTV720p, series: _otherSeries);
+            _unmappedEpisodes.Add(1);
+            Subject.Handle(new ApplicationStartedEvent());
+
+            Subject.RemovePendingQueueItems(HashConverter.GetHashInt31($"pending-{StoredId("Series.S01E01.720p.HDTV")}"));
+
+            AllStoredModels.Select(p => p.Title).Should().Equal("Other.S01E01.720p.HDTV");
+        }
+
+        [Test]
         public void should_not_find_a_fallback_release()
         {
             GivenPending("Series.S01E01.720p.HDTV", Episodes(1), Quality.HDTV720p, PendingReleaseReason.Fallback);
@@ -231,11 +247,11 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             GivenPending(title, Episodes(episodeNumber), quality);
         }
 
-        private void GivenPending(string title, ParsedEpisodeInfo episodes, Quality quality, PendingReleaseReason reason = PendingReleaseReason.Delay)
+        private void GivenPending(string title, ParsedEpisodeInfo episodes, Quality quality, PendingReleaseReason reason = PendingReleaseReason.Delay, Series series = null)
         {
             Db.Insert(new PendingRelease
             {
-                SeriesId = _series.Id,
+                SeriesId = (series ?? _series).Id,
                 Title = title,
                 Reason = reason,
                 Added = PublishDate,
