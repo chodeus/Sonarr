@@ -121,8 +121,8 @@ const useRemovalOptions = () => {
   };
 };
 
-// A failed action keeps its message until it runs again or is cleared; the queue reloads either way, as a bulk action that
-// fails for some items still acts on the others
+// A failed action keeps its message until it runs again or is cleared, a row's only while the row is on the page; the queue
+// reloads either way, as a bulk action that fails for some items still acts on the others
 const useQueueAction = (fallbackError: string) => {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
