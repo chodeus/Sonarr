@@ -28,13 +28,13 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         private Series _series;
         private Series _otherSeries;
         private HashSet<int> _unmappedEpisodes;
-        private Dictionary<string, int[]> _sceneEpisodes;
+        private Dictionary<string, Episode[]> _mappedTo;
 
         [SetUp]
         public void Setup()
         {
             _unmappedEpisodes = new HashSet<int>();
-            _sceneEpisodes = new Dictionary<string, int[]>();
+            _mappedTo = new Dictionary<string, Episode[]>();
             _series = new Series
             {
                 Id = 1,
@@ -59,14 +59,13 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
 
             Mocker.GetMock<IParsingService>()
                   .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<Series>()))
-                  .Returns((ParsedEpisodeInfo info, Series series) =>
+                  .Returns((ParsedEpisodeInfo info, Series series) => new RemoteEpisode
                   {
-                      var episodes = _sceneEpisodes.GetValueOrDefault(info.ReleaseTitle, info.EpisodeNumbers)
-                                                   .Where(e => !_unmappedEpisodes.Contains(e))
-                                                   .Select(e => new Episode { Id = (series.Id * 1000) - 900 + e, SeasonNumber = 1, EpisodeNumber = e })
-                                                   .ToList();
-
-                      return new RemoteEpisode { Episodes = episodes };
+                      Episodes = _mappedTo.TryGetValue(info.ReleaseTitle, out var mapped)
+                          ? mapped.ToList()
+                          : info.EpisodeNumbers.Where(e => !_unmappedEpisodes.Contains(e))
+                                               .Select(e => new Episode { Id = (series.Id * 1000) - 900 + e, SeasonNumber = 1, EpisodeNumber = e, AbsoluteEpisodeNumber = e })
+                                               .ToList()
                   });
 
             Mocker.GetMock<IDelayProfileService>()
@@ -106,12 +105,12 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             Subject.GetPendingQueue().Select(q => q.Title).Should().BeEquivalentTo("Series.S01E01.1080p.HDTV", "Series.S01E01E02.720p.HDTV");
         }
 
-        [TestCaseSource(nameof(MayNotHaveMappedEveryNumber))]
-        public void should_keep_a_release_that_may_not_have_mapped_every_number_when_removing_one_for_the_episodes_it_maps(ParsedEpisodeInfo partlyMapped, ParsedEpisodeInfo removed, int[] mappedTo)
+        [TestCaseSource(nameof(NumberOnNoEpisode))]
+        public void should_keep_a_release_with_a_number_none_of_its_episodes_carries_apart_from_one_mapped_to_the_same_episodes(SeriesTypes seriesType, ParsedEpisodeInfo partlyMapped, ParsedEpisodeInfo removed, Episode[] mappedTo)
         {
-            _series.SeriesType = SeriesTypes.Anime;
-            _sceneEpisodes["Series.Partly.Mapped.720p.HDTV"] = mappedTo;
-            _sceneEpisodes["Series.Removed.1080p.HDTV"] = mappedTo;
+            _series.SeriesType = seriesType;
+            _mappedTo["Series.Partly.Mapped.720p.HDTV"] = mappedTo;
+            _mappedTo["Series.Removed.1080p.HDTV"] = mappedTo;
             GivenPending("Series.Partly.Mapped.720p.HDTV", partlyMapped, Quality.HDTV720p);
             GivenPending("Series.Removed.1080p.HDTV", removed, Quality.HDTV1080p);
 
@@ -120,25 +119,24 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             AllStoredModels.Select(p => p.Title).Should().Equal("Series.Partly.Mapped.720p.HDTV");
         }
 
-        [TestCaseSource(nameof(MappedToTheSameEpisodes))]
-        public void should_remove_releases_mapped_to_the_same_episodes_together_only_when_the_numbers_they_share_agree(SeriesTypes seriesType, ParsedEpisodeInfo removed, ParsedEpisodeInfo other, bool together)
+        [TestCaseSource(nameof(EveryNumberOnTheSameEpisodes))]
+        public void should_remove_releases_together_when_every_number_of_each_is_on_the_same_episodes(SeriesTypes seriesType, ParsedEpisodeInfo removed, ParsedEpisodeInfo other, Episode[] mappedTo)
         {
-            // As a scene number can: one maps to both episodes
             _series.SeriesType = seriesType;
-            _sceneEpisodes["Series.Removed.1080p.HDTV"] = [1, 2];
-            _sceneEpisodes["Series.Other.720p.HDTV"] = [1, 2];
+            _mappedTo["Series.Removed.1080p.HDTV"] = mappedTo;
+            _mappedTo["Series.Other.720p.HDTV"] = mappedTo;
             GivenPending("Series.Removed.1080p.HDTV", removed, Quality.HDTV1080p);
             GivenPending("Series.Other.720p.HDTV", other, Quality.HDTV720p);
 
             Subject.RemovePendingRelease(Pending("Series.Removed.1080p.HDTV"));
 
-            AllStoredModels.Select(p => p.Title).Should().Equal(together ? [] : ["Series.Other.720p.HDTV"]);
+            AllStoredModels.Should().BeEmpty();
         }
 
         [Test]
         public void should_remove_a_release_that_maps_to_episodes_without_carrying_their_numbers()
         {
-            _sceneEpisodes["Series.S01.Part.1.1080p.HDTV"] = [1, 2];
+            _mappedTo["Series.S01.Part.1.1080p.HDTV"] = [MappedEpisode(1), MappedEpisode(2)];
             GivenPending("Series.S01.Part.1.1080p.HDTV", new ParsedEpisodeInfo { SeasonNumbers = [1] }, Quality.HDTV1080p);
 
             Subject.RemovePendingRelease(Pending("Series.S01.Part.1.1080p.HDTV"));
@@ -150,7 +148,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         public void should_keep_a_release_numbered_alike_that_maps_to_another_episode()
         {
             _series.SeriesType = SeriesTypes.Anime;
-            _sceneEpisodes["Series.S01E05.030.1080p.HDTV"] = [30];
+            _mappedTo["Series.S01E05.030.1080p.HDTV"] = [MappedEpisode(5, absolute: 30, seasonNumber: 2)];
             GivenPending("Series.S01E05.030.1080p.HDTV", new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [5], AbsoluteEpisodeNumbers = [30] }, Quality.HDTV1080p);
             GivenPending("Series.S01E05.720p.HDTV", 5, Quality.HDTV720p);
 
@@ -163,7 +161,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         public void should_remove_with_a_daily_release_one_for_its_air_date_whose_episode_no_longer_maps()
         {
             _series.SeriesType = SeriesTypes.Daily;
-            _sceneEpisodes["Series.2026.11.30.1080p.HDTV"] = [1];
+            _mappedTo["Series.2026.11.30.1080p.HDTV"] = [MappedEpisode(1, airDate: "2026-11-30")];
             GivenPending("Series.2026.11.30.1080p.HDTV", new ParsedEpisodeInfo { AirDate = "2026-11-30" }, Quality.HDTV1080p);
             GivenPending("Series.2026.11.30.720p.HDTV", new ParsedEpisodeInfo { AirDate = "2026-11-30" }, Quality.HDTV720p);
 
@@ -291,30 +289,23 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             AllStoredModels.Select(p => p.Title).Should().Equal("Series.S01E02.720p.HDTV");
         }
 
-        // As one scene number can, absolute 1 maps to both episodes where a number listed apart is named
-        private static IEnumerable<TestCaseData> MayNotHaveMappedEveryNumber()
+        private static IEnumerable<TestCaseData> NumberOnNoEpisode()
         {
-            yield return new TestCaseData(new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1, 2], AbsoluteEpisodeNumbers = [1, 2] }, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [1, 2] }, new[] { 1 }).SetArgDisplayNames("fewer episodes");
-            yield return new TestCaseData(new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1], AbsoluteEpisodeNumbers = [1, 2] }, Episodes(1), new[] { 1, 2 }).SetArgDisplayNames("absolute listed apart");
-            yield return new TestCaseData(new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1, 2], AbsoluteEpisodeNumbers = [1] }, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [1] }, new[] { 1, 2 }).SetArgDisplayNames("episode numbers listed apart");
-            yield return new TestCaseData(new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1], SpecialAbsoluteEpisodeNumbers = [1, 2] }, Episodes(1), new[] { 1, 2 }).SetArgDisplayNames("special listed apart");
+            // Scene episode 1 maps to episodes 10 and 11, and nothing carries episode 2
+            yield return new TestCaseData(SeriesTypes.Standard, Episodes(1, 2), Episodes(1), new[] { MappedEpisode(10, sceneEpisode: 1), MappedEpisode(11, sceneEpisode: 1) }).SetArgDisplayNames("episode number");
+            yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1, 2], AbsoluteEpisodeNumbers = [10, 11] }, Episodes(1, 2), new[] { MappedEpisode(1, absolute: 10), MappedEpisode(2, absolute: 10) }).SetArgDisplayNames("absolute");
+            yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1], SpecialAbsoluteEpisodeNumbers = [1.5m] }, Episodes(1), new[] { MappedEpisode(1) }).SetArgDisplayNames("special");
+            yield return new TestCaseData(SeriesTypes.Daily, new ParsedEpisodeInfo { AirDate = "2026-11-30" }, new ParsedEpisodeInfo { AirDate = "2026-12-01" }, new[] { MappedEpisode(1, airDate: "2026-12-01") }).SetArgDisplayNames("air date");
         }
 
-        private static IEnumerable<TestCaseData> MappedToTheSameEpisodes()
+        private static IEnumerable<TestCaseData> EveryNumberOnTheSameEpisodes()
         {
-            yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [5], AbsoluteEpisodeNumbers = [5] }, Episodes(5), true).SetArgDisplayNames("absolute too");
-            yield return new TestCaseData(SeriesTypes.Standard, Episodes(1), Episodes(1, 2), false).SetArgDisplayNames("one scene number, two");
-            yield return new TestCaseData(SeriesTypes.Standard, Episodes(1), new ParsedEpisodeInfo { SeasonNumbers = [2], EpisodeNumbers = [1] }, false).SetArgDisplayNames("another season");
-            yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [1] }, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [1] }, true).SetArgDisplayNames("same absolute");
-            yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [1] }, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [2] }, false).SetArgDisplayNames("other absolute");
-            yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { SpecialAbsoluteEpisodeNumbers = [5.5m] }, new ParsedEpisodeInfo { SpecialAbsoluteEpisodeNumbers = [5.5m] }, true).SetArgDisplayNames("same special");
-            yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { SpecialAbsoluteEpisodeNumbers = [5.5m] }, new ParsedEpisodeInfo { SpecialAbsoluteEpisodeNumbers = [6.5m] }, false).SetArgDisplayNames("other special");
-            yield return new TestCaseData(SeriesTypes.Daily, new ParsedEpisodeInfo { AirDate = "2026-11-30" }, new ParsedEpisodeInfo { AirDate = "2026-11-30" }, true).SetArgDisplayNames("same air date");
-            yield return new TestCaseData(SeriesTypes.Daily, new ParsedEpisodeInfo { AirDate = "2026-11-30" }, new ParsedEpisodeInfo { AirDate = "2026-12-01" }, false).SetArgDisplayNames("other air date");
-            yield return new TestCaseData(SeriesTypes.Daily, new ParsedEpisodeInfo { AirDate = "2026-11-30", DailyPart = 1 }, new ParsedEpisodeInfo { AirDate = "2026-11-30", DailyPart = 2 }, false).SetArgDisplayNames("other daily part");
-            yield return new TestCaseData(SeriesTypes.Standard, new ParsedEpisodeInfo { SeasonNumbers = [1], FullSeason = true }, new ParsedEpisodeInfo { SeasonNumbers = [1], FullSeason = true }, true).SetArgDisplayNames("same season pack");
-            yield return new TestCaseData(SeriesTypes.Standard, new ParsedEpisodeInfo { SeasonNumbers = [1], FullSeason = true }, new ParsedEpisodeInfo { SeasonNumbers = [2], FullSeason = true }, false).SetArgDisplayNames("other season pack");
-            yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [1] }, Episodes(1), false).SetArgDisplayNames("no numbering in common");
+            yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [5], AbsoluteEpisodeNumbers = [5] }, Episodes(5), new[] { MappedEpisode(5) }).SetArgDisplayNames("absolute too");
+            yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [5] }, Episodes(5), new[] { MappedEpisode(5) }).SetArgDisplayNames("absolute only");
+            yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [30] }, Episodes(5), new[] { MappedEpisode(5, sceneAbsolute: 30) }).SetArgDisplayNames("scene absolute");
+            yield return new TestCaseData(SeriesTypes.Standard, Episodes(1), Episodes(10, 11), new[] { MappedEpisode(10, sceneEpisode: 1), MappedEpisode(11, sceneEpisode: 1) }).SetArgDisplayNames("scene episode");
+            yield return new TestCaseData(SeriesTypes.Daily, new ParsedEpisodeInfo { AirDate = "2026-11-30", DailyPart = 1 }, new ParsedEpisodeInfo { AirDate = "2026-11-30", DailyPart = 2 }, new[] { MappedEpisode(1, airDate: "2026-11-30") }).SetArgDisplayNames("daily parts");
+            yield return new TestCaseData(SeriesTypes.Standard, new ParsedEpisodeInfo { SeasonNumbers = [1], FullSeason = true }, new ParsedEpisodeInfo { SeasonNumbers = [1], FullSeason = true }, new[] { MappedEpisode(1), MappedEpisode(2) }).SetArgDisplayNames("season pack");
         }
 
         private static IEnumerable<TestCaseData> OtherEpisodesWithoutEpisodeNumbers()
@@ -323,6 +314,21 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { SpecialAbsoluteEpisodeNumbers = [5.5m] }, new ParsedEpisodeInfo { SpecialAbsoluteEpisodeNumbers = [6.5m] }).SetArgDisplayNames("special");
             yield return new TestCaseData(SeriesTypes.Daily, new ParsedEpisodeInfo { AirDate = "2026-11-30" }, new ParsedEpisodeInfo { AirDate = "2026-12-01" }).SetArgDisplayNames("daily");
             yield return new TestCaseData(SeriesTypes.Daily, new ParsedEpisodeInfo { AirDate = "2026-11-30", DailyPart = 1 }, new ParsedEpisodeInfo { AirDate = "2026-11-30", DailyPart = 2 }).SetArgDisplayNames("daily part");
+            yield return new TestCaseData(SeriesTypes.Standard, new ParsedEpisodeInfo { SeasonNumbers = [1], FullSeason = true }, new ParsedEpisodeInfo { SeasonNumbers = [2], FullSeason = true }).SetArgDisplayNames("season pack");
+        }
+
+        private static Episode MappedEpisode(int episodeNumber, int? absolute = null, int? sceneEpisode = null, int? sceneAbsolute = null, string airDate = null, int seasonNumber = 1)
+        {
+            return new Episode
+            {
+                Id = (seasonNumber * 100) + episodeNumber,
+                SeasonNumber = seasonNumber,
+                EpisodeNumber = episodeNumber,
+                AbsoluteEpisodeNumber = absolute ?? episodeNumber,
+                SceneEpisodeNumber = sceneEpisode,
+                SceneAbsoluteEpisodeNumber = sceneAbsolute,
+                AirDate = airDate
+            };
         }
 
         private static ParsedEpisodeInfo Episodes(params int[] episodeNumbers)
@@ -366,7 +372,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         // Scene numbering can swap two episodes, so a release can map to them in the other order
         private void GivenSceneSwappedPending()
         {
-            _sceneEpisodes["Series.S01E01E02.720p.HDTV"] = [2, 1];
+            _mappedTo["Series.S01E01E02.720p.HDTV"] = [MappedEpisode(2), MappedEpisode(1)];
             GivenPending("Series.S01E01E02.720p.HDTV", Episodes(1, 2), Quality.HDTV720p);
             GivenPending("Series.S01E01E02.1080p.HDTV", Episodes(1, 2), Quality.HDTV1080p);
         }
