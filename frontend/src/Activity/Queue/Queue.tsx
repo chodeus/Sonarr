@@ -38,6 +38,7 @@ import {
   unregisterPagePopulator,
 } from 'Utilities/pagePopulator';
 import translate from 'Utilities/String/translate';
+import isPendingQueueStatus from './isPendingQueueStatus';
 import QueueFilterModal from './QueueFilterModal';
 import {
   setQueueOption,
@@ -58,6 +59,7 @@ import useQueue, {
   useGrabQueueItems,
   useRemoveQueueItems,
 } from './useQueue';
+import styles from './Queue.module.css';
 
 function QueueContent() {
   const executeCommand = useExecuteCommand();
@@ -79,8 +81,8 @@ function QueueContent() {
 
   const filters = useFilters();
 
-  const { isRemoving, removeQueueItems } = useRemoveQueueItems();
-  const { isGrabbing, grabQueueItems } = useGrabQueueItems();
+  const { isRemoving, removeQueueItems, removeError } = useRemoveQueueItems();
+  const { isGrabbing, grabQueueItems, grabError } = useGrabQueueItems();
 
   const { count } = useQueueStatus();
 
@@ -107,10 +109,13 @@ function QueueContent() {
     useSelect<QueueModel>();
 
   const selectedIds = useSelectedIds();
-  const isPendingSelected = useMemo(() => {
-    return records.some((item) => {
-      return selectedIds.indexOf(item.id) > -1 && item.status === 'delay';
-    });
+  const pendingSelectedIds = useMemo(() => {
+    return records
+      .filter(
+        (item) =>
+          selectedIds.indexOf(item.id) > -1 && isPendingQueueStatus(item.status)
+      )
+      .map((item) => item.id);
   }, [records, selectedIds]);
 
   const completedDownloadIds = useMemo(
@@ -183,8 +188,8 @@ function QueueContent() {
   }, []);
 
   const handleGrabSelectedPress = useCallback(() => {
-    grabQueueItems({ ids: selectedIds });
-  }, [selectedIds, grabQueueItems]);
+    grabQueueItems({ ids: pendingSelectedIds });
+  }, [pendingSelectedIds, grabQueueItems]);
 
   const handleRemoveSelectedPress = useCallback(() => {
     setIsConfirmRemoveModalOpen(true);
@@ -296,7 +301,7 @@ function QueueContent() {
           groupId="left-b"
           label={translate('GrabSelected')}
           iconName={icons.DOWNLOAD}
-          isDisabled={disableSelectedActions || !isPendingSelected}
+          isDisabled={!pendingSelectedIds.length}
           isSpinning={isGrabbing}
           onPress={handleGrabSelectedPress}
         />
@@ -351,6 +356,22 @@ function QueueContent() {
 
       <PageContentBody>
         <PageHeading scope={translate('Activity')} title={translate('Queue')} />
+
+        {grabError ? (
+          <Alert kind={kinds.DANGER}>
+            <div className={styles.actionError} role="alert">
+              {grabError}
+            </div>
+          </Alert>
+        ) : null}
+
+        {removeError ? (
+          <Alert kind={kinds.DANGER}>
+            <div className={styles.actionError} role="alert">
+              {removeError}
+            </div>
+          </Alert>
+        ) : null}
 
         {isRefreshing && !isAllPopulated ? <LoadingIndicator /> : null}
 
@@ -435,10 +456,7 @@ function QueueContent() {
               return false;
             }
 
-            return (
-              item.status === 'delay' ||
-              item.status === 'downloadClientUnavailable'
-            );
+            return isPendingQueueStatus(item.status);
           })
         }
         onRemovePress={handleRemoveSelectedConfirmed}
