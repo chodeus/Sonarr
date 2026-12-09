@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.Pending;
 using Sonarr.Http;
+using Sonarr.Http.ErrorManagement;
 using Sonarr.Http.REST;
 
 namespace Sonarr.Api.V5.Queue
@@ -40,17 +41,29 @@ namespace Sonarr.Api.V5.Queue
         [Consumes("application/json")]
         public async Task<Results<NoContent, NotFound>> Grab([FromBody] QueueBulkResource resource)
         {
-            foreach (var id in resource.Ids)
+            var failures = new BulkFailures("grab");
+            var pendingQueue = _pendingReleaseService.GetPendingQueue();
+            var pendingReleases = new List<NzbDrone.Core.Queue.Queue>();
+
+            foreach (var id in resource.Ids.Distinct())
             {
-                var pendingRelease = _pendingReleaseService.FindPendingQueueItem(id);
+                var pendingRelease = pendingQueue.SingleOrDefault(p => p.Id == id);
 
                 if (pendingRelease == null)
                 {
-                    throw new NotFoundException();
+                    failures.Add($"Queue item {id}", "not a pending release");
+                    continue;
                 }
 
-                await _downloadService.DownloadReport(pendingRelease.RemoteEpisode, null);
+                pendingReleases.Add(pendingRelease);
             }
+
+            foreach (var pendingRelease in pendingReleases)
+            {
+                await failures.TryAsync(pendingRelease.Title, () => _downloadService.DownloadReport(pendingRelease.RemoteEpisode, null));
+            }
+
+            failures.ThrowIfAny();
 
             return TypedResults.NoContent();
         }

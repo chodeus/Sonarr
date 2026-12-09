@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NLog;
@@ -14,6 +15,7 @@ namespace NzbDrone.Core.Download
         IEnumerable<IDownloadClient> GetDownloadClients(bool filterBlockedClients = false);
         IEnumerable<IDownloadClient> GetDownloadClients(DownloadProtocol downloadProtocol, int indexerId = 0, bool filterBlockedClients = false, HashSet<int> tags = null);
         IDownloadClient Get(int id);
+        IDownloadClient Find(int id);
         void ReportSuccessfulDownloadClient(DownloadProtocol downloadProtocol, int downloadClientId);
     }
 
@@ -113,7 +115,12 @@ namespace NzbDrone.Core.Download
 
         public IDownloadClient Get(int id)
         {
-            return _downloadClientFactory.GetAvailableProviders().Single(d => d.Definition.Id == id);
+            return Find(id) ?? throw new InvalidOperationException($"Download client {id} is disabled, deleted or has invalid settings");
+        }
+
+        public IDownloadClient Find(int id)
+        {
+            return _downloadClientFactory.GetAvailableProviders().SingleOrDefault(d => d.Definition.Id == id);
         }
 
         public void ReportSuccessfulDownloadClient(DownloadProtocol downloadProtocol, int downloadClientId)

@@ -16,6 +16,7 @@ using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Queue;
 using NzbDrone.SignalR;
 using Sonarr.Http;
+using Sonarr.Http.ErrorManagement;
 using Sonarr.Http.Extensions;
 using Sonarr.Http.REST;
 using Sonarr.Http.REST.Attributes;
@@ -100,13 +101,15 @@ namespace Sonarr.Api.V5.Queue
         {
             ValidateRemovalOptions(removalMethod, blocklistMethod);
 
+            var failures = new BulkFailures("remove");
             var trackedDownloadIds = new List<string>();
+            var pendingQueue = _pendingReleaseService.GetPendingQueue();
             var pendingToRemove = new List<NzbDrone.Core.Queue.Queue>();
             var trackedToRemove = new List<TrackedDownload>();
 
-            foreach (var id in resource.Ids)
+            foreach (var id in resource.Ids.Distinct())
             {
-                var pendingRelease = _pendingReleaseService.FindPendingQueueItem(id);
+                var pendingRelease = pendingQueue.SingleOrDefault(p => p.Id == id);
 
                 if (pendingRelease != null)
                 {
@@ -114,26 +117,32 @@ namespace Sonarr.Api.V5.Queue
                     continue;
                 }
 
-                var trackedDownload = GetTrackedDownload(id);
+                var trackedDownload = FindTrackedDownload(id);
 
-                if (trackedDownload != null)
+                if (trackedDownload == null)
                 {
-                    trackedToRemove.Add(trackedDownload);
+                    failures.Add($"Queue item {id}", "not in the queue");
+                    continue;
                 }
+
+                trackedToRemove.Add(trackedDownload);
             }
 
-            foreach (var pendingRelease in pendingToRemove.DistinctBy(p => p.Id))
+            foreach (var pendingRelease in pendingToRemove)
             {
-                Remove(pendingRelease, message, blocklistMethod.Value);
+                failures.Try(pendingRelease.Title, () => Remove(pendingRelease, message, blocklistMethod.Value));
             }
 
             foreach (var trackedDownload in trackedToRemove.DistinctBy(t => t.DownloadItem.DownloadId))
             {
-                Remove(trackedDownload, message, removalMethod.Value, blocklistMethod.Value);
-                trackedDownloadIds.Add(trackedDownload.DownloadItem.DownloadId);
+                if (failures.Try(trackedDownload.DownloadItem.Title, () => Remove(trackedDownload, message, removalMethod.Value, blocklistMethod.Value)))
+                {
+                    trackedDownloadIds.Add(trackedDownload.DownloadItem.DownloadId);
+                }
             }
 
             _trackedDownloadService.StopTracking(trackedDownloadIds);
+            failures.ThrowIfAny();
 
             return TypedResults.NoContent();
         }
@@ -354,23 +363,13 @@ namespace Sonarr.Api.V5.Queue
 
             if (removalMethod == QueueRemovalMethod.RemoveFromClient)
             {
-                var downloadClient = _downloadClientProvider.Get(trackedDownload.DownloadClient);
-
-                if (downloadClient == null)
-                {
-                    throw new BadRequestException();
-                }
+                var downloadClient = DownloadClient(trackedDownload);
 
                 downloadClient.RemoveItem(trackedDownload.DownloadItem, true);
             }
             else if (removalMethod == QueueRemovalMethod.ChangeCategory)
             {
-                var downloadClient = _downloadClientProvider.Get(trackedDownload.DownloadClient);
-
-                if (downloadClient == null)
-                {
-                    throw new BadRequestException();
-                }
+                var downloadClient = DownloadClient(trackedDownload);
 
                 if (!trackedDownload.DownloadItem.DownloadClientInfo.HasPostImportCategory)
                 {
@@ -396,23 +395,22 @@ namespace Sonarr.Api.V5.Queue
             return trackedDownload;
         }
 
+        private IDownloadClient DownloadClient(TrackedDownload trackedDownload)
+        {
+            return _downloadClientProvider.Find(trackedDownload.DownloadClient) ??
+                   throw new BadRequestException($"Download client {trackedDownload.DownloadItem.DownloadClientInfo.Name} is disabled, deleted or has invalid settings");
+        }
+
         private TrackedDownload GetTrackedDownload(int queueId)
+        {
+            return FindTrackedDownload(queueId) ?? throw new NotFoundException($"Queue item with ID {queueId} does not exist.");
+        }
+
+        private TrackedDownload? FindTrackedDownload(int queueId)
         {
             var queueItem = _queueService.Find(queueId);
 
-            if (queueItem == null)
-            {
-                throw new NotFoundException($"Queue item with ID {queueId} does not exist.");
-            }
-
-            var trackedDownload = _trackedDownloadService.Find(queueItem.DownloadId);
-
-            if (trackedDownload == null)
-            {
-                throw new NotFoundException($"Tracked download with ID {queueItem.DownloadId} does not exist.");
-            }
-
-            return trackedDownload;
+            return queueItem == null ? null : _trackedDownloadService.Find(queueItem.DownloadId);
         }
 
         private QueueResource MapToResource(NzbDrone.Core.Queue.Queue queueItem, bool includeSeries, bool includeEpisodes)
