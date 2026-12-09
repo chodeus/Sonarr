@@ -83,7 +83,11 @@
   - Just before each grab the release is looked up again, so one that left the pending queue (grabbed elsewhere, or replaced by a better release) is named and not grabbed. A remove finds the selected release among every stored pending release, so one a better release hid is still removed. API v3 takes either of its queue ids for a grab or remove, and acts on a release once however many of its rows are selected.
   - Removing a download whose client is disabled, deleted or misconfigured names the client instead of answering "Sequence contains no matching element". Remove with blocklist, for a download Sonarr has no record of grabbing, leaves it in its client and names it, where it used to remove it and then fail. Ignoring a download Sonarr can't match to a series fails and keeps it tracked.
   - Removing a pending daily, anime or special release no longer removes every such pending release of the series. Two releases count as the same when they map to the same episodes and every number of each is on one of them; otherwise their parsed numbers must all agree. The v5 queue lists only the best pending release for each set of episodes.
-  - The queue page doesn't show the answer yet.
+- **The queue page says why a grab or remove failed** — branch [`fix/queue-action-errors`](https://github.com/chodeus/Sonarr/tree/fix/queue-action-errors), built on `fix/bulk-queue-grab`, not submitted
+  - Grab Selected and Remove Selected show the server's answer above the queue when they fail ("Couldn't grab:", then one line per item and its reason), one alert each, with a close button.
+  - A failed remove of a single row shows an error icon beside its remove button, with the message in its tooltip, as a failed grab of a row already did.
+  - The queue reloads after every queue action, failed or not, so the items a failed bulk action still acted on show their new state.
+  - Grab Selected sends only the selected pending releases, and is enabled for one waiting for its download client as well as a delayed one.
 
 ## How the build works
 
