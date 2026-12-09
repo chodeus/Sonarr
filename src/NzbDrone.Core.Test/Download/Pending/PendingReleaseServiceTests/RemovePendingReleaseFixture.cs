@@ -291,12 +291,18 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
 
         private static IEnumerable<TestCaseData> NumberOnNoEpisode()
         {
-            // Scene episode 1 maps to two episodes, and none is season 1 episode 2
-            yield return new TestCaseData(SeriesTypes.Standard, Episodes(1, 2), Episodes(1), new[] { MappedEpisode(10, sceneEpisode: 1), MappedEpisode(11, sceneEpisode: 1) }).SetArgDisplayNames("episode number");
-            yield return new TestCaseData(SeriesTypes.Standard, Episodes(1, 2), Episodes(1), new[] { MappedEpisode(2, sceneEpisode: 1, seasonNumber: 2), MappedEpisode(3, sceneEpisode: 1, seasonNumber: 2) }).SetArgDisplayNames("another season's episode number");
             yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1, 2], AbsoluteEpisodeNumbers = [10, 11] }, Episodes(1, 2), new[] { MappedEpisode(1, absolute: 10), MappedEpisode(2, absolute: 10) }).SetArgDisplayNames("absolute");
             yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1], SpecialAbsoluteEpisodeNumbers = [1.5m] }, Episodes(1), new[] { MappedEpisode(1) }).SetArgDisplayNames("special");
             yield return new TestCaseData(SeriesTypes.Daily, new ParsedEpisodeInfo { AirDate = "2026-11-30" }, new ParsedEpisodeInfo { AirDate = "2026-12-01" }, new[] { MappedEpisode(1, airDate: "2026-12-01") }).SetArgDisplayNames("air date");
+            yield return new TestCaseData(SeriesTypes.Standard, new ParsedEpisodeInfo { SeasonNumbers = [1, 2], FullSeason = true }, new ParsedEpisodeInfo { SeasonNumbers = [1], FullSeason = true }, new[] { MappedEpisode(1), MappedEpisode(2) }).SetArgDisplayNames("multi-season pack");
+            yield return new TestCaseData(SeriesTypes.Standard, Episodes(1, 2), Episodes(1), new[] { MappedEpisode(1), MappedEpisode(2, seasonNumber: 2) }).SetArgDisplayNames("an episode in another season");
+
+            // Scene episode 1 maps to two episodes, and none is season 1 episode 2
+            yield return new TestCaseData(SeriesTypes.Standard, Episodes(1, 2), Episodes(1), new[] { MappedEpisode(10, sceneEpisode: 1), MappedEpisode(11, sceneEpisode: 1) }).SetArgDisplayNames("episode number");
+            yield return new TestCaseData(SeriesTypes.Standard, Episodes(1, 2), Episodes(1), new[] { MappedEpisode(2, sceneEpisode: 1, seasonNumber: 2), MappedEpisode(3, sceneEpisode: 1, seasonNumber: 2) }).SetArgDisplayNames("another season's episode number");
+
+            // Mapped without scene numbering, episode 2 is on no episode; only the scene numbering of episode 1 carries it
+            yield return new TestCaseData(SeriesTypes.Standard, Episodes(1, 2), Episodes(1), new[] { MappedEpisode(1, sceneEpisode: 2) }).SetArgDisplayNames("numbers across numberings");
         }
 
         private static IEnumerable<TestCaseData> EveryNumberOnTheSameEpisodes()
@@ -305,6 +311,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [5] }, Episodes(5), new[] { MappedEpisode(5) }).SetArgDisplayNames("absolute only");
             yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [30] }, Episodes(5), new[] { MappedEpisode(5, sceneAbsolute: 30) }).SetArgDisplayNames("scene absolute");
             yield return new TestCaseData(SeriesTypes.Standard, Episodes(1), Episodes(10, 11), new[] { MappedEpisode(10, sceneEpisode: 1), MappedEpisode(11, sceneEpisode: 1) }).SetArgDisplayNames("scene episode");
+            yield return new TestCaseData(SeriesTypes.Standard, Episodes(1), new ParsedEpisodeInfo { SeasonNumbers = [2], EpisodeNumbers = [5] }, new[] { MappedEpisode(5, sceneEpisode: 1, seasonNumber: 2) }).SetArgDisplayNames("scene season");
             yield return new TestCaseData(SeriesTypes.Daily, new ParsedEpisodeInfo { AirDate = "2026-11-30", DailyPart = 1 }, new ParsedEpisodeInfo { AirDate = "2026-11-30", DailyPart = 2 }, new[] { MappedEpisode(1, airDate: "2026-11-30") }).SetArgDisplayNames("daily parts");
             yield return new TestCaseData(SeriesTypes.Standard, new ParsedEpisodeInfo { SeasonNumbers = [1], FullSeason = true }, new ParsedEpisodeInfo { SeasonNumbers = [1], FullSeason = true }, new[] { MappedEpisode(1), MappedEpisode(2) }).SetArgDisplayNames("season pack");
         }

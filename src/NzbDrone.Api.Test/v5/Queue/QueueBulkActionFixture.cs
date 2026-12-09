@@ -19,6 +19,7 @@ using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Queue;
+using NzbDrone.Core.Tv;
 using NzbDrone.SignalR;
 using NzbDrone.Test.Common;
 using Sonarr.Api.V5.Queue;
@@ -169,6 +170,44 @@ namespace NzbDrone.Api.Test.v5.Queue
             return releases;
         }
 
+        [Test]
+        public async Task should_name_a_download_it_cannot_ignore_keep_tracking_it_and_ignore_the_others()
+        {
+            var downloads = GivenTrackedDownloads("Series.S01E01.1080p", "Series.S01E02.1080p");
+            downloads[0].RemoteEpisode = KnownSeries();
+
+            var (status, message) = await Answer(() => Remove(QueueRemovalMethod.Ignore, QueueBlocklistMethod.DoNotBlocklist, 11, 12));
+
+            _eventAggregator.Verify(e => e.PublishEvent(It.Is<DownloadIgnoredEvent>(i => i.DownloadId == "hash-11")), Times.Once());
+            _trackedDownloadService.Verify(s => s.StopTracking(It.Is<List<string>>(ids => ids.SequenceEqual(new[] { "hash-11" }))), Times.Once());
+            status.Should().Be(HttpStatusCode.Conflict);
+            message.Should().Be("Couldn't remove:\nSeries.S01E02.1080p: Can't ignore a download for an unknown series");
+            ExceptionVerification.ExpectedWarns(2);
+        }
+
+        [Test]
+        public async Task should_refuse_to_ignore_a_single_download_for_an_unknown_series_and_keep_tracking_it()
+        {
+            GivenTrackedDownloads("Series.S01E01.1080p");
+
+            var (status, message) = await Answer(() =>
+            {
+                QueueController().RemoveAction(11, QueueRemovalMethod.Ignore, QueueBlocklistMethod.DoNotBlocklist);
+
+                return Task.CompletedTask;
+            });
+
+            _trackedDownloadService.Verify(s => s.StopTracking(It.IsAny<string>()), Times.Never());
+            status.Should().Be(HttpStatusCode.BadRequest);
+            message.Should().Be("BadRequest: Can't ignore a download for an unknown series");
+            ExceptionVerification.ExpectedWarns(2);
+        }
+
+        private static RemoteEpisode KnownSeries()
+        {
+            return new RemoteEpisode { Series = new Series { Id = 1 }, Episodes = new List<Episode>(), ParsedEpisodeInfo = new ParsedEpisodeInfo() };
+        }
+
         private List<TrackedDownload> GivenTrackedDownloads(params string[] titles)
         {
             var downloads = new List<TrackedDownload>();
@@ -213,20 +252,31 @@ namespace NzbDrone.Api.Test.v5.Queue
 
         private Task Remove(QueueBlocklistMethod blocklistMethod, params int[] ids)
         {
+            return Remove(QueueRemovalMethod.RemoveFromClient, blocklistMethod, ids);
+        }
+
+        private Task Remove(QueueRemovalMethod removalMethod, QueueBlocklistMethod blocklistMethod, params int[] ids)
+        {
+            QueueController().RemoveMany(new QueueBulkResource { Ids = [.. ids] }, removalMethod, blocklistMethod);
+
+            return Task.CompletedTask;
+        }
+
+        private QueueController QueueController()
+        {
             var controller = new QueueController(Mock.Of<IBroadcastSignalRMessage>(),
                                                  _queueService.Object,
                                                  _pendingReleaseService.Object,
                                                  Mock.Of<IQualityProfileRankService>(),
                                                  _trackedDownloadService.Object,
                                                  new FailedDownloadService(_historyService.Object, _trackedDownloadService.Object, _eventAggregator.Object),
-                                                 Mock.Of<IIgnoredDownloadService>(),
+                                                 new IgnoredDownloadService(_eventAggregator.Object, TestLogger),
                                                  _downloadClientProvider.Object,
                                                  Mock.Of<IBlocklistService>());
 
             controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
-            controller.RemoveMany(new QueueBulkResource { Ids = [.. ids] }, QueueRemovalMethod.RemoveFromClient, blocklistMethod);
 
-            return Task.CompletedTask;
+            return controller;
         }
     }
 }

@@ -377,13 +377,17 @@ namespace NzbDrone.Core.Download.Pending
             var info = release.ParsedEpisodeInfo;
             var episodes = release.RemoteEpisode.Episodes;
 
-            // In its parsed season, by the episode's own numbering or its scene numbering
-            bool Carries(int? seasonNumber, int? episodeNumber, int number) => seasonNumber.HasValue && info.SeasonNumbers.Contains(seasonNumber.Value) && episodeNumber == number;
+            return info.SpecialAbsoluteEpisodeNumbers.Empty() &&
+                   (IsNumberedBy(info, episodes, e => e.SeasonNumber, e => e.EpisodeNumber, e => e.AbsoluteEpisodeNumber) ||
+                    IsNumberedBy(info, episodes, e => e.SceneSeasonNumber, e => e.SceneEpisodeNumber, e => e.SceneAbsoluteEpisodeNumber));
+        }
 
-            return episodes.Any() &&
-                   info.EpisodeNumbers.All(n => episodes.Any(e => Carries(e.SeasonNumber, e.EpisodeNumber, n) || Carries(e.SceneSeasonNumber, e.SceneEpisodeNumber, n))) &&
-                   info.AbsoluteEpisodeNumbers.All(n => episodes.Any(e => e.AbsoluteEpisodeNumber == n || e.SceneAbsoluteEpisodeNumber == n)) &&
-                   info.SpecialAbsoluteEpisodeNumbers.Empty() &&
+        // One numbering for all its numbers: a mapping that skipped scene numbering can leave a number only a scene number carries
+        private static bool IsNumberedBy(ParsedEpisodeInfo info, List<Episode> episodes, Func<Episode, int?> season, Func<Episode, int?> episode, Func<Episode, int?> absolute)
+        {
+            return info.SeasonNumbers.All(s => episodes.Any(e => season(e) == s)) &&
+                   info.EpisodeNumbers.All(n => episodes.Any(e => season(e) is int s && info.SeasonNumbers.Contains(s) && episode(e) == n)) &&
+                   info.AbsoluteEpisodeNumbers.All(n => episodes.Any(e => absolute(e) == n)) &&
                    (!info.IsDaily || episodes.Any(e => e.AirDate == info.AirDate));
         }
 

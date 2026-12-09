@@ -17,6 +17,7 @@ using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Qualities;
 using NzbDrone.Core.Queue;
+using NzbDrone.Core.Tv;
 using NzbDrone.SignalR;
 using NzbDrone.Test.Common;
 using Sonarr.Api.V3.Queue;
@@ -197,6 +198,45 @@ namespace NzbDrone.Api.Test.v3.Queue
             _details.RemoveAll(p => p.Id == detailsId);
         }
 
+        [Test]
+        public async Task should_name_a_download_it_cannot_ignore_keep_tracking_it_and_ignore_the_others()
+        {
+            var known = GivenTrackedDownload(11, "Series.S02E01.1080p");
+            GivenTrackedDownload(12, "Series.S02E02.1080p");
+            known.RemoteEpisode = new RemoteEpisode { Series = new Series { Id = 1 }, Episodes = new List<Episode>(), ParsedEpisodeInfo = new ParsedEpisodeInfo() };
+
+            var (status, message) = await Answer(() =>
+            {
+                QueueController().RemoveMany(new QueueBulkResource { Ids = [11, 12] }, removeFromClient: false);
+
+                return Task.CompletedTask;
+            });
+
+            _eventAggregator.Verify(e => e.PublishEvent(It.Is<DownloadIgnoredEvent>(i => i.DownloadId == "hash-11")), Times.Once());
+            _trackedDownloadService.Verify(s => s.StopTracking(It.Is<List<string>>(ids => ids.SequenceEqual(new[] { "hash-11" }))), Times.Once());
+            status.Should().Be(HttpStatusCode.Conflict);
+            message.Should().Be("Couldn't remove:\nSeries.S02E02.1080p: Can't ignore a download for an unknown series");
+            ExceptionVerification.ExpectedWarns(2);
+        }
+
+        [Test]
+        public async Task should_refuse_to_ignore_a_single_download_for_an_unknown_series_and_keep_tracking_it()
+        {
+            GivenTrackedDownload(11, "Series.S02E01.1080p");
+
+            var (status, message) = await Answer(() =>
+            {
+                QueueController().RemoveAction(11, removeFromClient: false);
+
+                return Task.CompletedTask;
+            });
+
+            _trackedDownloadService.Verify(s => s.StopTracking(It.IsAny<string>()), Times.Never());
+            status.Should().Be(HttpStatusCode.BadRequest);
+            message.Should().Be("BadRequest: Can't ignore a download for an unknown series");
+            ExceptionVerification.ExpectedWarns(2);
+        }
+
         private void GivenGrabbed(TrackedDownload download)
         {
             _historyService.Setup(h => h.Find(download.DownloadItem.DownloadId, EpisodeHistoryEventType.Grabbed))
@@ -278,7 +318,7 @@ namespace NzbDrone.Api.Test.v3.Queue
                                        qualityProfileService.Object,
                                        _trackedDownloadService.Object,
                                        new FailedDownloadService(_historyService.Object, _trackedDownloadService.Object, _eventAggregator.Object),
-                                       Mock.Of<IIgnoredDownloadService>(),
+                                       new IgnoredDownloadService(_eventAggregator.Object, TestLogger),
                                        downloadClientProvider.Object,
                                        Mock.Of<IBlocklistService>());
         }

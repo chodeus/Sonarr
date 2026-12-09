@@ -374,7 +374,7 @@ namespace Sonarr.Api.V3.Queue
             {
                 if (!_ignoredDownloadService.IgnoreDownload(trackedDownload))
                 {
-                    return null;
+                    throw new BadRequestException("Can't ignore a download for an unknown series");
                 }
             }
 
