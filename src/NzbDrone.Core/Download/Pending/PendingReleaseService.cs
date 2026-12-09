@@ -37,6 +37,7 @@ namespace NzbDrone.Core.Download.Pending
         List<Queue.Queue> GetPendingQueueObsolete();
         Queue.Queue FindPendingQueueItemObsolete(int queueId);
         void RemovePendingQueueItemsObsolete(int queueId);
+        void RemovePendingRelease(RemoteEpisode remoteEpisode);
     }
 
     public class PendingReleaseService : IPendingReleaseService,
@@ -214,7 +215,7 @@ namespace NzbDrone.Core.Download.Pending
             }
 
             // Return best quality release for each episode group, this may result in multiple for the same episode if the episodes in each release differ
-            var deduped = queued.Where(q => q.Episodes.Any()).GroupBy(q => q.Episodes.Select(e => e.Id)).Select(g =>
+            var deduped = queued.Where(q => q.Episodes.Any()).GroupBy(q => q.Episodes.Select(e => e.Id).Order().ConcatToString()).Select(g =>
             {
                 var series = g.First().Series;
 
@@ -279,30 +280,47 @@ namespace NzbDrone.Core.Download.Pending
 
         public void RemovePendingQueueItems(int queueId)
         {
-            var targetItem = FindPendingRelease(queueId);
+            RemoveWithItsEpisodes(FindPendingRelease(queueId));
+        }
+
+        public void RemovePendingQueueItemsObsolete(int queueId)
+        {
+            RemoveWithItsEpisodes(FindPendingReleaseObsolete(queueId));
+        }
+
+        // Looks among every stored release, not the queue lists: they drop one whose episodes no longer map, and list only the best
+        // release for its episodes
+        public void RemovePendingRelease(RemoteEpisode remoteEpisode)
+        {
+            var targetItem = GetPendingReleases(remoteEpisode.Series.Id).FirstOrDefault(MatchingReleasePredicate(remoteEpisode.Release));
+
+            // Removing a release also removes the others for its episodes, so it can be gone already
+            if (targetItem != null)
+            {
+                RemoveWithItsEpisodes(targetItem);
+            }
+        }
+
+        private void RemoveWithItsEpisodes(PendingRelease targetItem)
+        {
             var seriesReleases = _repository.AllBySeriesId(targetItem.SeriesId);
 
-            var releasesToRemove = seriesReleases.Where(
-                c => c.ParsedEpisodeInfo.SeasonNumbers.SequenceEqual(targetItem.ParsedEpisodeInfo.SeasonNumbers) &&
-                     c.ParsedEpisodeInfo.EpisodeNumbers.SequenceEqual(targetItem.ParsedEpisodeInfo.EpisodeNumbers));
+            var releasesToRemove = seriesReleases.Where(c => IsForSameEpisodes(c.ParsedEpisodeInfo, targetItem.ParsedEpisodeInfo));
 
             _repository.DeleteMany(releasesToRemove.Select(c => c.Id));
 
             UpdatePendingReleases();
         }
 
-        public void RemovePendingQueueItemsObsolete(int queueId)
+        // Daily, anime and special releases can parse to no season or episode numbers
+        private static bool IsForSameEpisodes(ParsedEpisodeInfo info, ParsedEpisodeInfo target)
         {
-            var targetItem = FindPendingReleaseObsolete(queueId);
-            var seriesReleases = _repository.AllBySeriesId(targetItem.SeriesId);
-
-            var releasesToRemove = seriesReleases.Where(
-                c => c.ParsedEpisodeInfo.SeasonNumbers.SequenceEqual(targetItem.ParsedEpisodeInfo.SeasonNumbers) &&
-                     c.ParsedEpisodeInfo.EpisodeNumbers.SequenceEqual(targetItem.ParsedEpisodeInfo.EpisodeNumbers));
-
-            _repository.DeleteMany(releasesToRemove.Select(c => c.Id));
-
-            UpdatePendingReleases();
+            return info.SeasonNumbers.SequenceEqual(target.SeasonNumbers) &&
+                   info.EpisodeNumbers.SequenceEqual(target.EpisodeNumbers) &&
+                   info.AbsoluteEpisodeNumbers.SequenceEqual(target.AbsoluteEpisodeNumbers) &&
+                   info.SpecialAbsoluteEpisodeNumbers.SequenceEqual(target.SpecialAbsoluteEpisodeNumbers) &&
+                   info.AirDate == target.AirDate &&
+                   info.DailyPart == target.DailyPart;
         }
 
         public RemoteEpisode OldestPendingRelease(int seriesId, int[] episodeIds)

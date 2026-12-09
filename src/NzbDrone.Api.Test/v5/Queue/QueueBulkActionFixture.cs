@@ -92,14 +92,14 @@ namespace NzbDrone.Api.Test.v5.Queue
         [Test]
         public async Task should_remove_every_other_item_when_one_fails_and_stop_tracking_only_the_removed_downloads()
         {
-            GivenPendingReleases("Series.S02E01.1080p");
+            var pending = GivenPendingReleases("Series.S02E01.1080p");
             var downloads = GivenTrackedDownloads("Series.S01E01.1080p", "Series.S01E02.1080p", "Series.S01E03.1080p");
             _downloadClient.Setup(c => c.RemoveItem(downloads[1].DownloadItem, true))
                            .Throws(new DownloadClientException("Failed to remove torrent from qBittorrent"));
 
             var (status, message) = await Answer(() => Remove(1, 11, 12, 13));
 
-            _pendingReleaseService.Verify(s => s.RemovePendingQueueItems(1), Times.Once());
+            _pendingReleaseService.Verify(s => s.RemovePendingRelease(pending[0].RemoteEpisode), Times.Once());
             _downloadClient.Verify(c => c.RemoveItem(downloads[0].DownloadItem, true), Times.Once());
             _downloadClient.Verify(c => c.RemoveItem(downloads[2].DownloadItem, true), Times.Once());
             _trackedDownloadService.Verify(s => s.StopTracking(It.Is<List<string>>(ids => ids.SequenceEqual(new[] { "hash-11", "hash-13" }))), Times.Once());

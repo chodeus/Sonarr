@@ -60,8 +60,6 @@ namespace NzbDrone.Api.Test.v3.Queue
 
             _pendingReleaseService.Setup(s => s.GetPendingQueueObsolete()).Returns(() => _queue.ToList());
             _pendingReleaseService.Setup(s => s.GetPendingQueue()).Returns(() => _details.ToList());
-            _pendingReleaseService.Setup(s => s.FindPendingQueueItemObsolete(It.IsAny<int>())).Returns((int id) => _queue.SingleOrDefault(p => p.Id == id));
-            _pendingReleaseService.Setup(s => s.FindPendingQueueItem(It.IsAny<int>())).Returns((int id) => _details.SingleOrDefault(p => p.Id == id));
 
             _downloadService.Setup(s => s.DownloadReport(It.IsAny<RemoteEpisode>(), null)).Returns(Task.CompletedTask);
         }
@@ -106,8 +104,8 @@ namespace NzbDrone.Api.Test.v3.Queue
 
             var (status, message) = await Answer(() => Remove(101, 999, 100, 102, 11, 12));
 
-            _pendingReleaseService.Verify(s => s.RemovePendingQueueItemsObsolete(101), Times.Once());
-            _pendingReleaseService.Verify(s => s.RemovePendingQueueItems(It.IsAny<int>()), Times.Never());
+            _pendingReleaseService.Verify(s => s.RemovePendingRelease(_twoEpisodeRelease), Times.Once());
+            _pendingReleaseService.Verify(s => s.RemovePendingRelease(It.IsAny<RemoteEpisode>()), Times.Once());
             _downloadClient.Verify(c => c.RemoveItem(removable.DownloadItem, true), Times.Once());
             _trackedDownloadService.Verify(s => s.StopTracking(It.Is<List<string>>(ids => ids.SequenceEqual(new[] { "hash-12" }))), Times.Once());
             status.Should().Be(HttpStatusCode.Conflict);
@@ -135,33 +133,11 @@ namespace NzbDrone.Api.Test.v3.Queue
         }
 
         [Test]
-        public void should_skip_a_selected_pending_release_that_an_earlier_remove_took_with_it()
-        {
-            _pendingReleaseService.Setup(s => s.RemovePendingQueueItemsObsolete(101)).Callback(() => GivenLeftPending(201, 200));
-
-            QueueController().RemoveMany(new QueueBulkResource { Ids = [101, 201] }, removeFromClient: true);
-
-            _pendingReleaseService.Verify(s => s.RemovePendingQueueItemsObsolete(201), Times.Never());
-            _pendingReleaseService.Verify(s => s.RemovePendingQueueItems(It.IsAny<int>()), Times.Never());
-        }
-
-        [Test]
         public void should_remove_a_pending_release_by_an_id_the_v3_queue_details_lists()
         {
             QueueController().RemoveAction(200);
 
-            _pendingReleaseService.Verify(s => s.RemovePendingQueueItemsObsolete(201), Times.Once());
-            _pendingReleaseService.Verify(s => s.RemovePendingQueueItems(It.IsAny<int>()), Times.Never());
-        }
-
-        [Test]
-        public void should_remove_a_release_through_its_details_row_when_better_releases_hide_all_its_episode_rows()
-        {
-            _queue.RemoveAll(p => p.Id == 201);
-
-            QueueController().RemoveMany(new QueueBulkResource { Ids = [200] }, removeFromClient: true);
-
-            _pendingReleaseService.Verify(s => s.RemovePendingQueueItems(200), Times.Once());
+            _pendingReleaseService.Verify(s => s.RemovePendingRelease(It.Is<RemoteEpisode>(r => r.Release.Title == "Series.S01E03.1080p")), Times.Once());
         }
 
         [Test]
@@ -179,16 +155,6 @@ namespace NzbDrone.Api.Test.v3.Queue
             await GrabController().Grab(new QueueBulkResource { Ids = [201, 101] });
 
             _downloadService.Verify(s => s.DownloadReport(_twoEpisodeRelease, null), Times.Once());
-        }
-
-        [Test]
-        public void should_remove_a_release_whose_selected_episode_row_a_better_release_hid_meanwhile()
-        {
-            _pendingReleaseService.Setup(s => s.RemovePendingQueueItemsObsolete(201)).Callback(() => _queue.RemoveAll(p => p.Id == 101));
-
-            QueueController().RemoveMany(new QueueBulkResource { Ids = [201, 101] }, removeFromClient: true);
-
-            _pendingReleaseService.Verify(s => s.RemovePendingQueueItemsObsolete(102), Times.Once());
         }
 
         [Test]

@@ -101,12 +101,13 @@ namespace NzbDrone.Api.Test.v5.Queue
         }
 
         [Test]
-        public void should_remove_both_pending_releases_of_one_episode_when_removing_the_first_takes_the_second()
+        public void should_remove_the_listed_pending_release_with_the_one_it_hides_for_the_same_episode()
         {
             GivenPending(1, "Series.S01E01.1080p.HDTV", 1, Quality.HDTV1080p);
             GivenPending(2, "Series.S01E01.720p.HDTV", 1, Quality.HDTV720p);
-            var ids = _pendingReleaseService.GetPendingQueue().Select(q => q.Id).ToList();
-            ids.Should().HaveCount(2);
+            var queue = _pendingReleaseService.GetPendingQueue();
+            queue.Select(q => q.Title).Should().Equal("Series.S01E01.1080p.HDTV");
+            var ids = queue.Select(q => q.Id).ToList();
 
             Action remove = () => QueueController().RemoveMany(new QueueBulkResource { Ids = ids }, QueueRemovalMethod.RemoveFromClient, QueueBlocklistMethod.DoNotBlocklist);
 

@@ -354,11 +354,7 @@ namespace Sonarr.Api.V5.Queue
                 _blocklistService.Block(pendingRelease.RemoteEpisode, message ?? "Pending release manually blocklisted", Request.GetSource());
             }
 
-            // Removing one also removes the others for its episodes, so a selected one can be gone already
-            if (_pendingReleaseService.FindPendingQueueItem(pendingRelease.Id) != null)
-            {
-                _pendingReleaseService.RemovePendingQueueItems(pendingRelease.Id);
-            }
+            _pendingReleaseService.RemovePendingRelease(pendingRelease.RemoteEpisode);
         }
 
         private TrackedDownload? Remove(TrackedDownload trackedDownload, string? message, QueueRemovalMethod removalMethod, QueueBlocklistMethod blocklistMethod)
