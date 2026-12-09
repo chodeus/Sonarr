@@ -8,7 +8,7 @@ namespace Sonarr.Http.ErrorManagement
 {
     public static class ValidationAnswer
     {
-        // In place: an answer must serialize the caller's own list, whose element type keeps NzbDroneValidationFailure's fields.
+        // In place: the error pipeline serializes the thrower's own list, whose element type can keep NzbDroneValidationFailure's fields.
         public static void Cleanse(IEnumerable<ValidationFailure> failures)
         {
             foreach (var failure in failures)
