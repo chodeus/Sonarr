@@ -383,7 +383,7 @@ namespace NzbDrone.Core.Download.Pending
             var info = release.ParsedEpisodeInfo;
             var episodes = release.RemoteEpisode.Episodes;
 
-            // ParsingService looks up a release's numbers in its mapped season, which a scene alias can move; a multi-season pack maps each season
+            // ParsingService looks up a release's episode numbers in its mapped season, which a scene season alias can move; a multi-season pack maps each season
             var seasons = info.IsMultiSeason ? info.SeasonNumbers : release.RemoteEpisode.MappedSeasonNumber is int mapped ? [mapped] : [];
 
             return info.SpecialAbsoluteEpisodeNumbers.Empty() &&
