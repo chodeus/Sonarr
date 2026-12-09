@@ -26,7 +26,7 @@ namespace Sonarr.Api.V3.Queue
         [HttpPost("grab/{id:int}")]
         public async Task<object> Grab([FromRoute] int id)
         {
-            var pendingRelease = PendingQueue().FirstOrDefault(p => p.Id == id);
+            var pendingRelease = _pendingReleaseService.GetV3PendingQueue().FirstOrDefault(p => p.Id == id);
 
             if (pendingRelease == null)
             {
@@ -43,7 +43,7 @@ namespace Sonarr.Api.V3.Queue
         public async Task<object> Grab([FromBody] QueueBulkResource resource)
         {
             var failures = new BulkFailures("grab");
-            var pendingQueue = PendingQueue();
+            var pendingQueue = _pendingReleaseService.GetV3PendingQueue();
             var pendingReleases = new List<NzbDrone.Core.Queue.Queue>();
 
             foreach (var id in resource.Ids.Distinct())
@@ -60,20 +60,23 @@ namespace Sonarr.Api.V3.Queue
             }
 
             // Several ids can name one release (a row per episode, and its queue details row): grab it once
-            foreach (var pendingRelease in pendingReleases.DistinctBy(p => p.RemoteEpisode))
+            foreach (var pendingRelease in pendingReleases.DistinctBy(p => p.ReleaseKey()))
             {
-                await failures.TryAsync(pendingRelease.Title, () => _downloadService.DownloadReport(pendingRelease.RemoteEpisode, null));
+                // Earlier grabs, here or elsewhere, can take it out of pending
+                var stillPending = _pendingReleaseService.GetV3PendingQueue().FirstOrDefault(p => p.Id == pendingRelease.Id);
+
+                if (stillPending == null)
+                {
+                    failures.Add(pendingRelease.Title, "no longer pending");
+                    continue;
+                }
+
+                await failures.TryAsync(pendingRelease.Title, () => _downloadService.DownloadReport(stillPending.RemoteEpisode, null));
             }
 
             failures.ThrowIfAny();
 
             return new { };
-        }
-
-        // v3's queue lists a pending release once per episode, its queue details once per release
-        private List<NzbDrone.Core.Queue.Queue> PendingQueue()
-        {
-            return _pendingReleaseService.GetPendingQueueObsolete().Concat(_pendingReleaseService.GetPendingQueue()).ToList();
         }
     }
 }

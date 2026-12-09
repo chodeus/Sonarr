@@ -354,12 +354,22 @@ namespace Sonarr.Api.V5.Queue
                 _blocklistService.Block(pendingRelease.RemoteEpisode, message ?? "Pending release manually blocklisted", Request.GetSource());
             }
 
-            _pendingReleaseService.RemovePendingQueueItems(pendingRelease.Id);
+            // Removing one also removes the others for its episodes, so a selected one can be gone already
+            if (_pendingReleaseService.FindPendingQueueItem(pendingRelease.Id) != null)
+            {
+                _pendingReleaseService.RemovePendingQueueItems(pendingRelease.Id);
+            }
         }
 
         private TrackedDownload? Remove(TrackedDownload trackedDownload, string? message, QueueRemovalMethod removalMethod, QueueBlocklistMethod blocklistMethod)
         {
             var blocklist = blocklistMethod != QueueBlocklistMethod.DoNotBlocklist;
+
+            // Marking it failed needs its grab in history: check before the client is touched
+            if (blocklist && !_failedDownloadService.CanMarkAsFailed(trackedDownload))
+            {
+                throw new BadRequestException("Can't blocklist a download Sonarr has no record of grabbing");
+            }
 
             if (removalMethod == QueueRemovalMethod.RemoveFromClient)
             {
@@ -403,7 +413,21 @@ namespace Sonarr.Api.V5.Queue
 
         private TrackedDownload GetTrackedDownload(int queueId)
         {
-            return FindTrackedDownload(queueId) ?? throw new NotFoundException($"Queue item with ID {queueId} does not exist.");
+            var queueItem = _queueService.Find(queueId);
+
+            if (queueItem == null)
+            {
+                throw new NotFoundException($"Queue item with ID {queueId} does not exist.");
+            }
+
+            var trackedDownload = _trackedDownloadService.Find(queueItem.DownloadId);
+
+            if (trackedDownload == null)
+            {
+                throw new NotFoundException($"Tracked download with ID {queueItem.DownloadId} does not exist.");
+            }
+
+            return trackedDownload;
         }
 
         private TrackedDownload? FindTrackedDownload(int queueId)

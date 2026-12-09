@@ -1,0 +1,21 @@
+using System.Collections.Generic;
+using System.Linq;
+using NzbDrone.Core.Download.Pending;
+
+namespace Sonarr.Api.V3.Queue
+{
+    public static class PendingQueueExtensions
+    {
+        // v3's queue lists a pending release once per episode, its queue details once per release: take either id
+        public static List<NzbDrone.Core.Queue.Queue> GetV3PendingQueue(this IPendingReleaseService pendingReleaseService)
+        {
+            return pendingReleaseService.GetPendingQueueObsolete().Concat(pendingReleaseService.GetPendingQueue()).ToList();
+        }
+
+        // The rows of one release are rebuilt as new objects when the pending releases reload
+        public static (string Guid, string Title) ReleaseKey(this NzbDrone.Core.Queue.Queue pendingRelease)
+        {
+            return (pendingRelease.RemoteEpisode.Release.Guid, pendingRelease.Title);
+        }
+    }
+}

@@ -60,7 +60,16 @@ namespace Sonarr.Api.V5.Queue
 
             foreach (var pendingRelease in pendingReleases)
             {
-                await failures.TryAsync(pendingRelease.Title, () => _downloadService.DownloadReport(pendingRelease.RemoteEpisode, null));
+                // Earlier grabs, here or elsewhere, can take it out of pending
+                var stillPending = _pendingReleaseService.FindPendingQueueItem(pendingRelease.Id);
+
+                if (stillPending == null)
+                {
+                    failures.Add(pendingRelease.Title, "no longer pending");
+                    continue;
+                }
+
+                await failures.TryAsync(pendingRelease.Title, () => _downloadService.DownloadReport(stillPending.RemoteEpisode, null));
             }
 
             failures.ThrowIfAny();

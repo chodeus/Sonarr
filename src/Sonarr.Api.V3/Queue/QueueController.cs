@@ -76,7 +76,7 @@ namespace Sonarr.Api.V3.Queue
         [RestDeleteById]
         public void RemoveAction(int id, bool removeFromClient = true, bool blocklist = false, bool skipRedownload = false, bool changeCategory = false)
         {
-            var pendingRelease = _pendingReleaseService.FindPendingQueueItemObsolete(id);
+            var pendingRelease = _pendingReleaseService.GetV3PendingQueue().FirstOrDefault(p => p.Id == id);
 
             if (pendingRelease != null)
             {
@@ -101,13 +101,13 @@ namespace Sonarr.Api.V3.Queue
         {
             var failures = new BulkFailures("remove");
             var trackedDownloadIds = new List<string>();
-            var pendingQueue = _pendingReleaseService.GetPendingQueueObsolete();
+            var pendingQueue = _pendingReleaseService.GetV3PendingQueue();
             var pendingToRemove = new List<NzbDrone.Core.Queue.Queue>();
             var trackedToRemove = new List<TrackedDownload>();
 
             foreach (var id in resource.Ids.Distinct())
             {
-                var pendingRelease = pendingQueue.SingleOrDefault(p => p.Id == id);
+                var pendingRelease = pendingQueue.FirstOrDefault(p => p.Id == id);
 
                 if (pendingRelease != null)
                 {
@@ -126,8 +126,8 @@ namespace Sonarr.Api.V3.Queue
                 trackedToRemove.Add(trackedDownload);
             }
 
-            // A release has a row per episode: remove it once
-            foreach (var pendingRelease in pendingToRemove.DistinctBy(p => p.RemoteEpisode))
+            // Several ids can name one release (a row per episode, and its queue details row): remove it once
+            foreach (var pendingRelease in pendingToRemove.DistinctBy(p => p.ReleaseKey()))
             {
                 failures.Try(pendingRelease.Title, () => Remove(pendingRelease, blocklist));
             }
@@ -337,11 +337,25 @@ namespace Sonarr.Api.V3.Queue
                 _blocklistService.Block(pendingRelease.RemoteEpisode, "Pending release manually blocklisted", null);
             }
 
-            _pendingReleaseService.RemovePendingQueueItemsObsolete(pendingRelease.Id);
+            // Removing one also removes the others for its episodes, so a selected one can be gone already
+            if (_pendingReleaseService.FindPendingQueueItemObsolete(pendingRelease.Id) != null)
+            {
+                _pendingReleaseService.RemovePendingQueueItemsObsolete(pendingRelease.Id);
+            }
+            else if (_pendingReleaseService.FindPendingQueueItem(pendingRelease.Id) != null)
+            {
+                _pendingReleaseService.RemovePendingQueueItems(pendingRelease.Id);
+            }
         }
 
         private TrackedDownload Remove(TrackedDownload trackedDownload, bool removeFromClient, bool blocklist, bool skipRedownload, bool changeCategory)
         {
+            // Marking it failed needs its grab in history: check before the client is touched
+            if (blocklist && !_failedDownloadService.CanMarkAsFailed(trackedDownload))
+            {
+                throw new BadRequestException("Can't blocklist a download Sonarr has no record of grabbing");
+            }
+
             if (removeFromClient)
             {
                 var downloadClient = DownloadClient(trackedDownload);

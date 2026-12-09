@@ -11,6 +11,8 @@ using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.Clients;
 using NzbDrone.Core.Download.Pending;
 using NzbDrone.Core.Download.TrackedDownloads;
+using NzbDrone.Core.History;
+using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Qualities;
@@ -30,6 +32,9 @@ namespace NzbDrone.Api.Test.v3.Queue
         private Mock<IDownloadClient> _downloadClient;
         private RemoteEpisode _twoEpisodeRelease;
         private RemoteEpisode _otherRelease;
+        private List<NzbDrone.Core.Queue.Queue> _queue;
+        private Mock<IHistoryService> _historyService;
+        private Mock<IEventAggregator> _eventAggregator;
 
         [SetUp]
         public void Setup()
@@ -40,21 +45,22 @@ namespace NzbDrone.Api.Test.v3.Queue
             _trackedDownloadService = new Mock<ITrackedDownloadService>();
             _downloadClient = new Mock<IDownloadClient>();
 
-            _twoEpisodeRelease = new RemoteEpisode { Release = new ReleaseInfo { Title = "Series.S01E01E02.1080p" } };
-            _otherRelease = new RemoteEpisode { Release = new ReleaseInfo { Title = "Series.S01E03.1080p" } };
+            _historyService = new Mock<IHistoryService>();
+            _eventAggregator = new Mock<IEventAggregator>();
+            _historyService.Setup(h => h.Find(It.IsAny<string>(), EpisodeHistoryEventType.Grabbed)).Returns(new List<EpisodeHistory>());
 
-            // v3's queue lists a pending release once per episode, its queue details once per release
-            _pendingReleaseService.Setup(s => s.GetPendingQueueObsolete()).Returns(new List<NzbDrone.Core.Queue.Queue>
-            {
-                Pending(101, _twoEpisodeRelease),
-                Pending(102, _twoEpisodeRelease),
-                Pending(201, _otherRelease)
-            });
-            _pendingReleaseService.Setup(s => s.GetPendingQueue()).Returns(new List<NzbDrone.Core.Queue.Queue>
-            {
-                Pending(100, _twoEpisodeRelease),
-                Pending(200, _otherRelease)
-            });
+            _twoEpisodeRelease = Release("Series.S01E01E02.1080p");
+            _otherRelease = Release("Series.S01E03.1080p");
+
+            // v3's queue lists a pending release once per episode, its queue details once per release, each built anew
+            _queue = new List<NzbDrone.Core.Queue.Queue> { Pending(101, _twoEpisodeRelease), Pending(102, _twoEpisodeRelease), Pending(201, _otherRelease) };
+            var queue = _queue;
+            var details = new List<NzbDrone.Core.Queue.Queue> { Pending(100, Release("Series.S01E01E02.1080p")), Pending(200, Release("Series.S01E03.1080p")) };
+
+            _pendingReleaseService.Setup(s => s.GetPendingQueueObsolete()).Returns(queue);
+            _pendingReleaseService.Setup(s => s.GetPendingQueue()).Returns(details);
+            _pendingReleaseService.Setup(s => s.FindPendingQueueItemObsolete(It.IsAny<int>())).Returns((int id) => queue.SingleOrDefault(p => p.Id == id));
+            _pendingReleaseService.Setup(s => s.FindPendingQueueItem(It.IsAny<int>())).Returns((int id) => details.SingleOrDefault(p => p.Id == id));
 
             _downloadService.Setup(s => s.DownloadReport(It.IsAny<RemoteEpisode>(), null)).Returns(Task.CompletedTask);
         }
@@ -72,7 +78,7 @@ namespace NzbDrone.Api.Test.v3.Queue
         {
             await GrabController().Grab(100);
 
-            _downloadService.Verify(s => s.DownloadReport(_twoEpisodeRelease, null), Times.Once());
+            _downloadService.Verify(s => s.DownloadReport(It.Is<RemoteEpisode>(r => r.Release.Title == "Series.S01E01E02.1080p"), null), Times.Once());
         }
 
         [Test]
@@ -81,9 +87,9 @@ namespace NzbDrone.Api.Test.v3.Queue
             _downloadService.Setup(s => s.DownloadReport(_otherRelease, null))
                             .ThrowsAsync(new DownloadClientUnavailableException("All 'Torrent' download clients failed: qBittorrent: Connection refused"));
 
-            var (status, message) = await Answer(() => GrabController().Grab(new QueueBulkResource { Ids = [101, 999, 102, 201] }));
+            var (status, message) = await Answer(() => GrabController().Grab(new QueueBulkResource { Ids = [101, 999, 100, 102, 201] }));
 
-            _downloadService.Verify(s => s.DownloadReport(_twoEpisodeRelease, null), Times.Once());
+            _downloadService.Verify(s => s.DownloadReport(It.Is<RemoteEpisode>(r => r.Release.Title == "Series.S01E01E02.1080p"), null), Times.Once());
             status.Should().Be(HttpStatusCode.Conflict);
             message.Should().Be("Couldn't grab:\nQueue item 999: not a pending release\nSeries.S01E03.1080p: All 'Torrent' download clients failed: qBittorrent: Connection refused");
         }
@@ -96,13 +102,79 @@ namespace NzbDrone.Api.Test.v3.Queue
             _downloadClient.Setup(c => c.RemoveItem(failing.DownloadItem, true))
                            .Throws(new DownloadClientException("Failed to remove torrent from qBittorrent"));
 
-            var (status, message) = await Answer(() => Remove(101, 999, 102, 11, 12));
+            var (status, message) = await Answer(() => Remove(101, 999, 100, 102, 11, 12));
 
-            _pendingReleaseService.Verify(s => s.RemovePendingQueueItemsObsolete(It.IsAny<int>()), Times.Once());
+            _pendingReleaseService.Verify(s => s.RemovePendingQueueItemsObsolete(101), Times.Once());
+            _pendingReleaseService.Verify(s => s.RemovePendingQueueItems(It.IsAny<int>()), Times.Never());
             _downloadClient.Verify(c => c.RemoveItem(removable.DownloadItem, true), Times.Once());
             _trackedDownloadService.Verify(s => s.StopTracking(It.Is<List<string>>(ids => ids.SequenceEqual(new[] { "hash-12" }))), Times.Once());
             status.Should().Be(HttpStatusCode.Conflict);
             message.Should().Be("Couldn't remove:\nQueue item 999: not in the queue\nSeries.S02E01.1080p: Failed to remove torrent from qBittorrent");
+        }
+
+        [Test]
+        public async Task should_name_a_release_that_left_pending_during_the_bulk_grab_and_not_grab_it()
+        {
+            _downloadService.Setup(s => s.DownloadReport(_twoEpisodeRelease, null))
+                            .Returns(() =>
+                            {
+                                _queue.RemoveAll(p => p.Id == 201);
+
+                                return Task.CompletedTask;
+                            });
+
+            var (status, message) = await Answer(() => GrabController().Grab(new QueueBulkResource { Ids = [101, 201] }));
+
+            _downloadService.Verify(s => s.DownloadReport(_otherRelease, null), Times.Never());
+            status.Should().Be(HttpStatusCode.Conflict);
+            message.Should().Be("Couldn't grab:\nSeries.S01E03.1080p: no longer pending");
+        }
+
+        [Test]
+        public void should_skip_a_selected_pending_release_that_an_earlier_remove_took_with_it()
+        {
+            _pendingReleaseService.Setup(s => s.RemovePendingQueueItemsObsolete(101)).Callback(() => _queue.RemoveAll(p => p.Id == 201));
+
+            QueueController().RemoveMany(new QueueBulkResource { Ids = [101, 201] }, removeFromClient: true);
+
+            _pendingReleaseService.Verify(s => s.RemovePendingQueueItemsObsolete(201), Times.Never());
+            _pendingReleaseService.Verify(s => s.RemovePendingQueueItems(It.IsAny<int>()), Times.Never());
+        }
+
+        [Test]
+        public void should_remove_a_pending_release_by_an_id_the_v3_queue_details_lists()
+        {
+            QueueController().RemoveAction(200);
+
+            _pendingReleaseService.Verify(s => s.RemovePendingQueueItems(200), Times.Once());
+        }
+
+        [Test]
+        public async Task should_not_remove_a_download_it_cannot_blocklist_and_remove_and_blocklist_the_others()
+        {
+            var first = GivenTrackedDownload(11, "Series.S01E01.1080p");
+            var second = GivenTrackedDownload(12, "Series.S01E02.1080p");
+            GivenGrabbed(first);
+
+            var (status, message) = await Answer(() => Remove(true, 11, 12));
+
+            _downloadClient.Verify(c => c.RemoveItem(first.DownloadItem, true), Times.Once());
+            _downloadClient.Verify(c => c.RemoveItem(second.DownloadItem, true), Times.Never());
+            _eventAggregator.Verify(e => e.PublishEvent(It.Is<DownloadFailedEvent>(f => f.DownloadId == "hash-11")), Times.Once());
+            _trackedDownloadService.Verify(s => s.StopTracking(It.Is<List<string>>(ids => ids.SequenceEqual(new[] { "hash-11" }))), Times.Once());
+            status.Should().Be(HttpStatusCode.Conflict);
+            message.Should().Be("Couldn't remove:\nSeries.S01E02.1080p: Can't blocklist a download Sonarr has no record of grabbing");
+        }
+
+        private void GivenGrabbed(TrackedDownload download)
+        {
+            _historyService.Setup(h => h.Find(download.DownloadItem.DownloadId, EpisodeHistoryEventType.Grabbed))
+                           .Returns(new List<EpisodeHistory> { new EpisodeHistory { DownloadId = download.DownloadItem.DownloadId, SourceTitle = download.DownloadItem.Title } });
+        }
+
+        private static RemoteEpisode Release(string title)
+        {
+            return new RemoteEpisode { Release = new ReleaseInfo { Guid = $"guid-{title}", Title = title } };
         }
 
         private static NzbDrone.Core.Queue.Queue Pending(int id, RemoteEpisode remoteEpisode)
@@ -150,6 +222,18 @@ namespace NzbDrone.Api.Test.v3.Queue
 
         private Task Remove(params int[] ids)
         {
+            return Remove(false, ids);
+        }
+
+        private Task Remove(bool blocklist, params int[] ids)
+        {
+            QueueController().RemoveMany(new QueueBulkResource { Ids = [.. ids] }, removeFromClient: true, blocklist: blocklist);
+
+            return Task.CompletedTask;
+        }
+
+        private QueueController QueueController()
+        {
             var downloadClientProvider = new Mock<IProvideDownloadClient>();
             downloadClientProvider.Setup(p => p.Find(1)).Returns(_downloadClient.Object);
 
@@ -157,19 +241,15 @@ namespace NzbDrone.Api.Test.v3.Queue
             qualityProfileService.Setup(s => s.GetDefaultProfile(It.IsAny<string>(), It.IsAny<Quality>(), It.IsAny<Quality[]>()))
                                  .Returns(new QualityProfile { Items = [new QualityProfileQualityItem { Quality = Quality.HDTV720p, Allowed = true }] });
 
-            var controller = new QueueController(Mock.Of<IBroadcastSignalRMessage>(),
-                                                 _queueService.Object,
-                                                 _pendingReleaseService.Object,
-                                                 qualityProfileService.Object,
-                                                 _trackedDownloadService.Object,
-                                                 Mock.Of<IFailedDownloadService>(),
-                                                 Mock.Of<IIgnoredDownloadService>(),
-                                                 downloadClientProvider.Object,
-                                                 Mock.Of<IBlocklistService>());
-
-            controller.RemoveMany(new QueueBulkResource { Ids = [.. ids] }, removeFromClient: true);
-
-            return Task.CompletedTask;
+            return new QueueController(Mock.Of<IBroadcastSignalRMessage>(),
+                                       _queueService.Object,
+                                       _pendingReleaseService.Object,
+                                       qualityProfileService.Object,
+                                       _trackedDownloadService.Object,
+                                       new FailedDownloadService(_historyService.Object, _trackedDownloadService.Object, _eventAggregator.Object),
+                                       Mock.Of<IIgnoredDownloadService>(),
+                                       downloadClientProvider.Object,
+                                       Mock.Of<IBlocklistService>());
         }
     }
 }

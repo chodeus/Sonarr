@@ -10,13 +10,14 @@ using Sonarr.Http.Exceptions;
 
 namespace Sonarr.Http.ErrorManagement
 {
-    // Bulk endpoints try every item through this, then answer once, naming each item that failed
+    // Bulk endpoints record each item's failure here, then answer once, naming every item that failed
     public class BulkFailures
     {
         private static readonly Logger Logger = NzbDroneLogger.GetLogger(typeof(BulkFailures));
 
         private readonly string _verb;
         private readonly List<string> _failures = new();
+        private readonly HashSet<Type> _loggedErrors = new();
 
         public BulkFailures(string verb)
         {
@@ -67,7 +68,11 @@ namespace Sonarr.Http.ErrorManagement
                 return;
             }
 
-            throw new NzbDroneClientException(HttpStatusCode.Conflict, $"Couldn't {_verb}:\n{string.Join("\n", _failures)}");
+            var message = $"Couldn't {_verb}:\n{string.Join("\n", _failures)}";
+
+            Logger.Warn(message);
+
+            throw new NzbDroneClientException(HttpStatusCode.Conflict, message);
         }
 
         private string Reason(string item, Exception exception)
@@ -77,9 +82,12 @@ namespace Sonarr.Http.ErrorManagement
                 return grabFailure.Message;
             }
 
-            if (exception is ApiException or NzbDroneClientException or DownloadClientException)
+            // One cause can fail every item: ThrowIfAny warns once, and an unexpected type logs its stack once
+            var expected = exception is ApiException or NzbDroneClientException or DownloadClientException or InvalidOperationException;
+
+            if (expected || !_loggedErrors.Add(exception.GetType()))
             {
-                Logger.Warn(exception, "Couldn't {0} {1}: {2}", _verb, item, exception.Message);
+                Logger.Debug(exception, "Couldn't {0} {1}", _verb, item);
             }
             else
             {
