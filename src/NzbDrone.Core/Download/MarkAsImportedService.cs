@@ -101,7 +101,7 @@ namespace NzbDrone.Core.Download
 
         private void Forget(IDownloadClient downloadClient, KeyValuePair<string, FailedMark> failedMark, string reason)
         {
-            // False when an import recorded a newer failure meanwhile: that one stays pending.
+            // False when an import marked it or recorded a newer failure meanwhile: that outcome stands.
             if (_failedMarks.TryRemove(failedMark))
             {
                 _logger.Info("Stopped trying to mark {0} as imported in {1}: {2}", failedMark.Value.Title, downloadClient.Definition.Name, reason);
