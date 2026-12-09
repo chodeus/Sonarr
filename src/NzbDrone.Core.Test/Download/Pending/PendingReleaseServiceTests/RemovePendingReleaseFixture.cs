@@ -291,8 +291,9 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
 
         private static IEnumerable<TestCaseData> NumberOnNoEpisode()
         {
-            // Scene episode 1 maps to episodes 10 and 11, and nothing carries episode 2
+            // Scene episode 1 maps to two episodes, and none is season 1 episode 2
             yield return new TestCaseData(SeriesTypes.Standard, Episodes(1, 2), Episodes(1), new[] { MappedEpisode(10, sceneEpisode: 1), MappedEpisode(11, sceneEpisode: 1) }).SetArgDisplayNames("episode number");
+            yield return new TestCaseData(SeriesTypes.Standard, Episodes(1, 2), Episodes(1), new[] { MappedEpisode(2, sceneEpisode: 1, seasonNumber: 2), MappedEpisode(3, sceneEpisode: 1, seasonNumber: 2) }).SetArgDisplayNames("another season's episode number");
             yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1, 2], AbsoluteEpisodeNumbers = [10, 11] }, Episodes(1, 2), new[] { MappedEpisode(1, absolute: 10), MappedEpisode(2, absolute: 10) }).SetArgDisplayNames("absolute");
             yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1], SpecialAbsoluteEpisodeNumbers = [1.5m] }, Episodes(1), new[] { MappedEpisode(1) }).SetArgDisplayNames("special");
             yield return new TestCaseData(SeriesTypes.Daily, new ParsedEpisodeInfo { AirDate = "2026-11-30" }, new ParsedEpisodeInfo { AirDate = "2026-12-01" }, new[] { MappedEpisode(1, airDate: "2026-12-01") }).SetArgDisplayNames("air date");
@@ -317,6 +318,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             yield return new TestCaseData(SeriesTypes.Standard, new ParsedEpisodeInfo { SeasonNumbers = [1], FullSeason = true }, new ParsedEpisodeInfo { SeasonNumbers = [2], FullSeason = true }).SetArgDisplayNames("season pack");
         }
 
+        // A scene episode number is in scene season 1
         private static Episode MappedEpisode(int episodeNumber, int? absolute = null, int? sceneEpisode = null, int? sceneAbsolute = null, string airDate = null, int seasonNumber = 1)
         {
             return new Episode
@@ -325,6 +327,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
                 SeasonNumber = seasonNumber,
                 EpisodeNumber = episodeNumber,
                 AbsoluteEpisodeNumber = absolute ?? episodeNumber,
+                SceneSeasonNumber = sceneEpisode.HasValue ? 1 : null,
                 SceneEpisodeNumber = sceneEpisode,
                 SceneAbsoluteEpisodeNumber = sceneAbsolute,
                 AirDate = airDate

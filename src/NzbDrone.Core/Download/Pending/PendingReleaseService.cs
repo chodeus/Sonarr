@@ -377,8 +377,11 @@ namespace NzbDrone.Core.Download.Pending
             var info = release.ParsedEpisodeInfo;
             var episodes = release.RemoteEpisode.Episodes;
 
+            // In its parsed season, by the episode's own numbering or its scene numbering
+            bool Carries(int? seasonNumber, int? episodeNumber, int number) => seasonNumber.HasValue && info.SeasonNumbers.Contains(seasonNumber.Value) && episodeNumber == number;
+
             return episodes.Any() &&
-                   info.EpisodeNumbers.All(n => episodes.Any(e => e.EpisodeNumber == n || e.SceneEpisodeNumber == n)) &&
+                   info.EpisodeNumbers.All(n => episodes.Any(e => Carries(e.SeasonNumber, e.EpisodeNumber, n) || Carries(e.SceneSeasonNumber, e.SceneEpisodeNumber, n))) &&
                    info.AbsoluteEpisodeNumbers.All(n => episodes.Any(e => e.AbsoluteEpisodeNumber == n || e.SceneAbsoluteEpisodeNumber == n)) &&
                    info.SpecialAbsoluteEpisodeNumbers.Empty() &&
                    (!info.IsDaily || episodes.Any(e => e.AirDate == info.AirDate));
