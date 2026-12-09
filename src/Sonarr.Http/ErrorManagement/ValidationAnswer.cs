@@ -14,13 +14,13 @@ namespace Sonarr.Http.ErrorManagement
             foreach (var failure in failures)
             {
                 failure.ErrorMessage = CleanseLogMessage.Cleanse(failure.ErrorMessage);
-                failure.AttemptedValue = CleanseText(failure.AttemptedValue);
+                failure.AttemptedValue = WithoutText(failure.AttemptedValue);
 
                 var placeholders = failure.FormattedMessagePlaceholderValues;
 
                 foreach (var key in placeholders?.Keys.ToList() ?? new List<string>())
                 {
-                    placeholders[key] = CleanseText(placeholders[key]);
+                    placeholders[key] = WithoutText(placeholders[key]);
                 }
 
                 if (failure is NzbDroneValidationFailure nzbDroneFailure)
@@ -30,9 +30,10 @@ namespace Sonarr.Http.ErrorManagement
             }
         }
 
-        private static object CleanseText(object value)
+        // A refused value can be a stored password the UI masks, which no cleanse rule matches; the UI reads neither field.
+        private static object WithoutText(object value)
         {
-            return value is string text ? CleanseLogMessage.Cleanse(text) : value;
+            return value is string ? null : value;
         }
     }
 }

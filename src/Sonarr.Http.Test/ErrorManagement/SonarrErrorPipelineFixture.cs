@@ -14,6 +14,7 @@ using NLog.Targets;
 using NUnit.Framework;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.Clients;
+using NzbDrone.Core.Download.Clients.QBittorrent;
 using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.Parser.Model;
@@ -315,7 +316,7 @@ namespace Sonarr.Http.Test.ErrorManagement
         }
 
         [Test]
-        public async Task should_remove_a_key_from_a_refused_value_and_keep_one_that_is_not_text()
+        public async Task should_leave_out_a_refused_text_value_and_keep_one_that_is_not_text()
         {
             var validator = new InlineValidator<IndexerUrl>();
             validator.RuleFor(c => c.BaseUrl).ValidRootUrl();
@@ -326,10 +327,26 @@ namespace Sonarr.Http.Test.ErrorManagement
 
             status.Should().Be(HttpStatusCode.BadRequest);
             body.GetRawText().Should().NotContain(ApiKey);
-            body[0].GetProperty("attemptedValue").GetString().Should().Be("indexer.example/api?apikey=(removed)");
-            body[0].GetProperty("formattedMessagePlaceholderValues").GetProperty("propertyValue").GetString().Should().Be("indexer.example/api?apikey=(removed)");
+            body[0].TryGetProperty("attemptedValue", out _).Should().BeFalse();
+            body[0].GetProperty("formattedMessagePlaceholderValues").GetProperty("propertyValue").ValueKind.Should().Be(JsonValueKind.Null);
             body[1].GetProperty("attemptedValue").GetInt32().Should().Be(51);
             body[1].GetProperty("formattedMessagePlaceholderValues").GetProperty("propertyValue").GetInt32().Should().Be(51);
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public async Task should_leave_out_a_stored_password_the_settings_validator_refused()
+        {
+            const string password = "ordinary-secret";
+            var settings = new QBittorrentSettings { ApiKey = "fakeApiKey0123456789", Password = password };
+
+            var (status, body) = await Answer(new ValidationException(settings.Validate().Errors));
+
+            status.Should().Be(HttpStatusCode.BadRequest);
+            body.GetRawText().Should().NotContain(password);
+            body[0].GetProperty("propertyName").GetString().Should().Be("Password");
+            body[0].GetProperty("errorMessage").GetString().Should().Be("Password must be empty when using API Key.");
+            body[0].TryGetProperty("attemptedValue", out _).Should().BeFalse();
             ExceptionVerification.ExpectedWarns(1);
         }
 
