@@ -68,7 +68,34 @@ namespace NzbDrone.Api.Test.v5.Queue
 
             _downloadService.Verify(s => s.DownloadReport(It.Is<RemoteEpisode>(r => r.Release.Title == "Series.S01E02.1080p.HDTV"), null), Times.Never());
             status.Should().Be(HttpStatusCode.Conflict);
-            message.Should().Be("Couldn't grab:\nSeries.S01E02.1080p.HDTV: no longer pending");
+            message.Should().Be("Couldn't grab:\nSeries.S01E02.1080p.HDTV: no longer pending in the queue");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public async Task should_name_a_release_a_better_one_replaced_in_the_queue_during_the_bulk_grab_and_not_grab_it()
+        {
+            GivenPending(1, "Series.S01E01.1080p.HDTV", Quality.HDTV1080p, 1);
+            GivenPending(2, "Series.S01E02.720p.HDTV", Quality.HDTV720p, 2);
+            var queue = PendingReleaseService.GetPendingQueue();
+            var first = queue.Single(q => q.Title == "Series.S01E01.1080p.HDTV");
+            var second = queue.Single(q => q.Title == "Series.S01E02.720p.HDTV");
+
+            // An RSS sync adds a better release for the second one's episode while the first is grabbed
+            _downloadService.Setup(s => s.DownloadReport(first.RemoteEpisode, null))
+                            .Returns(() =>
+                            {
+                                GivenPending(3, "Series.S01E02.1080p.HDTV", Quality.HDTV1080p, 2);
+
+                                return Task.CompletedTask;
+                            });
+
+            var thrown = Assert.CatchAsync(() => new QueueActionController(PendingReleaseService, _downloadService.Object).Grab(new QueueBulkResource { Ids = [first.Id, second.Id] }));
+            var (status, message) = await ErrorAnswer.For(thrown);
+
+            _downloadService.Verify(s => s.DownloadReport(It.Is<RemoteEpisode>(r => r.Release.Title == "Series.S01E02.720p.HDTV"), null), Times.Never());
+            status.Should().Be(HttpStatusCode.Conflict);
+            message.Should().Be("Couldn't grab:\nSeries.S01E02.720p.HDTV: no longer pending in the queue");
             ExceptionVerification.ExpectedWarns(1);
         }
 

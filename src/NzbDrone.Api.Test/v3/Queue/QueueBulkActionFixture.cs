@@ -128,7 +128,7 @@ namespace NzbDrone.Api.Test.v3.Queue
 
             _downloadService.Verify(s => s.DownloadReport(_otherRelease, null), Times.Never());
             status.Should().Be(HttpStatusCode.Conflict);
-            message.Should().Be("Couldn't grab:\nSeries.S01E03.1080p: no longer pending");
+            message.Should().Be("Couldn't grab:\nSeries.S01E03.1080p: no longer pending in the queue");
             ExceptionVerification.ExpectedWarns(1);
         }
 

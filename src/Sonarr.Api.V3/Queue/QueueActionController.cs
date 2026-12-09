@@ -67,7 +67,7 @@ namespace Sonarr.Api.V3.Queue
 
                 if (stillPending == null)
                 {
-                    failures.Add(pendingRelease.Title, "no longer pending");
+                    failures.Add(pendingRelease.Title, "no longer pending in the queue");
                     continue;
                 }
 

@@ -60,12 +60,12 @@ namespace Sonarr.Api.V5.Queue
 
             foreach (var pendingRelease in pendingReleases)
             {
-                // Earlier grabs, here or elsewhere, can take it out of pending
+                // Earlier grabs, here or elsewhere, can take it out of pending, and a better release for its episodes can replace it in the queue
                 var stillPending = _pendingReleaseService.FindPendingQueueItem(pendingRelease.Id);
 
                 if (stillPending == null)
                 {
-                    failures.Add(pendingRelease.Title, "no longer pending");
+                    failures.Add(pendingRelease.Title, "no longer pending in the queue");
                     continue;
                 }
 
