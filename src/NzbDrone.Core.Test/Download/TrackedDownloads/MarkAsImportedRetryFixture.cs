@@ -270,6 +270,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
         public void should_not_retry_a_download_from_two_refreshes_at_once_when_the_first_retry_works()
         {
             Task otherRefresh = null;
+            var otherRefreshEndedDuringRetry = false;
             var calls = 0;
             _client.Setup(c => c.MarkItemAsImported(It.IsAny<DownloadClientItem>()))
                    .Callback(() =>
@@ -284,7 +285,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
                        if (call == 2)
                        {
                            otherRefresh = Task.Run(Refresh);
-                           otherRefresh.Wait(500);
+                           otherRefreshEndedDuringRetry = otherRefresh.Wait(5000);
                        }
                    });
 
@@ -292,6 +293,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             Import();
             Refresh();
             otherRefresh.Wait(5000).Should().BeTrue();
+            otherRefreshEndedDuringRetry.Should().BeTrue();
 
             VerifyMarked(2);
         }
@@ -300,6 +302,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
         public void should_not_retry_a_download_from_two_refreshes_at_once_when_the_first_retry_fails()
         {
             Task otherRefresh = null;
+            var otherRefreshEndedDuringRetry = false;
             var calls = 0;
             _client.Setup(c => c.MarkItemAsImported(It.IsAny<DownloadClientItem>()))
                    .Callback(() =>
@@ -309,7 +312,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
                        if (call == 2)
                        {
                            otherRefresh = Task.Run(Refresh);
-                           otherRefresh.Wait(500);
+                           otherRefreshEndedDuringRetry = otherRefresh.Wait(5000);
                        }
 
                        throw new DownloadClientException("qBittorrent refused to set category \"tv-imported\"");
@@ -319,6 +322,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             Import();
             Refresh();
             otherRefresh.Wait(5000).Should().BeTrue();
+            otherRefreshEndedDuringRetry.Should().BeTrue();
 
             VerifyMarked(2);
             Logged("Warn").Last().Should().Be("Warn|Couldn't mark Series.Title.S01E01.720p.HDTV-Sonarr as imported in Seedbox qBit (retry 1 of 5)");
@@ -373,6 +377,36 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
 
             VerifyMarked(1);
             Logged("Info").Should().Equal("Info|Stopped trying to mark Series.Title.S01E01.720p.HDTV-Sonarr as imported in Seedbox qBit: the client has no post-import category or tags now");
+        }
+
+        [Test]
+        public void should_not_say_it_stopped_trying_when_an_import_records_a_newer_failure_meanwhile()
+        {
+            var trackedDownloads = new Mock<ITrackedDownloadService>();
+            var service = new MarkAsImportedService(trackedDownloads.Object, _logFactory.GetLogger(nameof(MarkAsImportedService)));
+            var trackedDownload = new TrackedDownload { DownloadClient = 1, DownloadItem = _item, State = TrackedDownloadState.Imported };
+            var finds = 0;
+            _markFailures = int.MaxValue;
+
+            trackedDownloads.Setup(t => t.Find("HASH1"))
+                            .Callback(() =>
+                            {
+                                if (finds++ == 0)
+                                {
+                                    service.Mark(trackedDownload, _client.Object);
+                                }
+                            })
+                            .Returns((TrackedDownload)null);
+
+            service.Mark(trackedDownload, _client.Object);
+            service.RetryFailed(_client.Object);
+
+            Logged("Warn").Should().HaveCount(2);
+            Logged("Info").Should().BeEmpty();
+
+            service.RetryFailed(_client.Object);
+
+            Logged("Info").Should().Equal("Info|Stopped trying to mark Series.Title.S01E01.720p.HDTV-Sonarr as imported in Seedbox qBit: the client no longer lists it");
         }
 
         [Test]

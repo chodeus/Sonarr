@@ -101,8 +101,11 @@ namespace NzbDrone.Core.Download
 
         private void Forget(IDownloadClient downloadClient, KeyValuePair<string, FailedMark> failedMark, string reason)
         {
-            _failedMarks.TryRemove(failedMark);
-            _logger.Info("Stopped trying to mark {0} as imported in {1}: {2}", failedMark.Value.Title, downloadClient.Definition.Name, reason);
+            // False when an import recorded a newer failure meanwhile: that one stays pending.
+            if (_failedMarks.TryRemove(failedMark))
+            {
+                _logger.Info("Stopped trying to mark {0} as imported in {1}: {2}", failedMark.Value.Title, downloadClient.Definition.Name, reason);
+            }
         }
 
         private void Retry(IDownloadClient downloadClient, DownloadClientItem item, KeyValuePair<string, FailedMark> failedMark)
