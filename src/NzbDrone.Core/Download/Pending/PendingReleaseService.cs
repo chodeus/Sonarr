@@ -217,7 +217,7 @@ namespace NzbDrone.Core.Download.Pending
             }
 
             // Return best quality release for each episode group, this may result in multiple for the same episode if the episodes in each release differ
-            var deduped = queued.Where(q => q.Episodes.Any()).GroupBy(q => q.Episodes.Select(e => e.Id).Order().ConcatToString()).Select(g =>
+            var deduped = queued.Where(q => q.Episodes.Any()).GroupBy(q => EpisodesKey(q.Episodes)).Select(g =>
             {
                 var series = g.First().Series;
 
@@ -356,7 +356,7 @@ namespace NzbDrone.Core.Download.Pending
         {
             if (MapsEveryNumber(release) && MapsEveryNumber(targetItem))
             {
-                return release.RemoteEpisode.Episodes.Select(e => e.Id).Order().SequenceEqual(targetItem.RemoteEpisode.Episodes.Select(e => e.Id).Order());
+                return EpisodesKey(release.RemoteEpisode.Episodes) == EpisodesKey(targetItem.RemoteEpisode.Episodes);
             }
 
             var info = release.ParsedEpisodeInfo;
@@ -369,6 +369,12 @@ namespace NzbDrone.Core.Download.Pending
                    info.SpecialAbsoluteEpisodeNumbers.SequenceEqual(target.SpecialAbsoluteEpisodeNumbers) &&
                    info.AirDate == target.AirDate &&
                    info.DailyPart == target.DailyPart;
+        }
+
+        // Scene numbering can map episodes in another order, or one episode for two numbers
+        private static string EpisodesKey(IEnumerable<Episode> episodes)
+        {
+            return episodes.Select(e => e.Id).Distinct().Order().ConcatToString();
         }
 
         // Fails closed: one scene number can map to several episodes while another maps to none, so each number must be on an episode

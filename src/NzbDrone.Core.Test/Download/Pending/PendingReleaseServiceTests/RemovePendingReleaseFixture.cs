@@ -179,6 +179,25 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         }
 
         [Test]
+        public void should_list_one_release_for_the_same_episodes_when_one_maps_an_episode_twice()
+        {
+            GivenTwiceMappedPending();
+
+            Subject.GetPendingQueue().Select(q => q.Title).Should().Equal("Series.S01E01E02.1080p.HDTV");
+        }
+
+        [Test]
+        public void should_remove_the_releases_for_the_same_episodes_when_one_maps_an_episode_twice()
+        {
+            GivenTwiceMappedPending();
+            GivenPending("Series.S01E03.720p.HDTV", 3, Quality.HDTV720p);
+
+            Subject.RemovePendingRelease(Pending("Series.S01E01E02.1080p.HDTV"));
+
+            AllStoredModels.Select(p => p.Title).Should().Equal("Series.S01E03.720p.HDTV");
+        }
+
+        [Test]
         public void should_remove_the_releases_for_the_same_episodes_whichever_order_they_map_in()
         {
             GivenSceneSwappedPending();
@@ -383,6 +402,14 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         private void GivenSceneSwappedPending()
         {
             _mappedTo["Series.S01E01E02.720p.HDTV"] = [MappedEpisode(2), MappedEpisode(1)];
+            GivenPending("Series.S01E01E02.720p.HDTV", Episodes(1, 2), Quality.HDTV720p);
+            GivenPending("Series.S01E01E02.1080p.HDTV", Episodes(1, 2), Quality.HDTV1080p);
+        }
+
+        // Scene episode 1 maps to episodes 1 and 2, and episode 2, unmapped by scene, maps to episode 2 again
+        private void GivenTwiceMappedPending()
+        {
+            _mappedTo["Series.S01E01E02.720p.HDTV"] = [MappedEpisode(1, sceneEpisode: 1), MappedEpisode(2, sceneEpisode: 1), MappedEpisode(2, sceneEpisode: 1)];
             GivenPending("Series.S01E01E02.720p.HDTV", Episodes(1, 2), Quality.HDTV720p);
             GivenPending("Series.S01E01E02.1080p.HDTV", Episodes(1, 2), Quality.HDTV1080p);
         }
