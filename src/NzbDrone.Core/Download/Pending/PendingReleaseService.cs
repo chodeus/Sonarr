@@ -386,9 +386,15 @@ namespace NzbDrone.Core.Download.Pending
             // ParsingService looks up a release's episode numbers in its mapped season, which a scene season alias can move; a multi-season pack maps each season
             var seasons = info.IsMultiSeason ? info.SeasonNumbers : release.RemoteEpisode.MappedSeasonNumber is int mapped ? [mapped] : [];
 
+            // ParsingService can look up an absolute number as a scene episode of its season, matching several episodes while another number
+            // matches none, so scene absolute numbers count only when no two episodes have the same scene episode, or both have none
+            Func<Episode, int?> sceneAbsolute = episodes.CountBy(e => (e.SceneSeasonNumber, e.SceneEpisodeNumber)).Any(c => c.Value > 1)
+                ? _ => null
+                : e => e.SceneAbsoluteEpisodeNumber;
+
             return info.SpecialAbsoluteEpisodeNumbers.Empty() &&
                    (IsNumberedBy(info, seasons, episodes, e => e.SeasonNumber, e => e.EpisodeNumber, e => e.AbsoluteEpisodeNumber) ||
-                    IsNumberedBy(info, seasons, episodes, e => e.SceneSeasonNumber, e => e.SceneEpisodeNumber, e => e.SceneAbsoluteEpisodeNumber));
+                    IsNumberedBy(info, seasons, episodes, e => e.SceneSeasonNumber, e => e.SceneEpisodeNumber, sceneAbsolute));
         }
 
         // One numbering for all its numbers: a mapping that skipped scene numbering can leave a number only a scene number carries

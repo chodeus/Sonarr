@@ -160,6 +160,18 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         }
 
         [Test]
+        public void should_keep_a_season_absolute_release_whose_number_maps_to_nothing_apart_from_one_mapped_to_the_same_episodes()
+        {
+            GivenRealParserWithASharedSceneEpisode();
+            GivenPending("Series.S02.010-011.720p.HDTV", new ParsedEpisodeInfo { SeasonNumbers = [2], AbsoluteEpisodeNumbers = [10, 11] }, Quality.HDTV720p);
+            GivenPending("Series.S02E05E06.1080p.HDTV", new ParsedEpisodeInfo { SeasonNumbers = [2], EpisodeNumbers = [5, 6] }, Quality.HDTV1080p);
+
+            Subject.RemovePendingRelease(Pending("Series.S02E05E06.1080p.HDTV"));
+
+            AllStoredModels.Select(p => p.Title).Should().Equal("Series.S02.010-011.720p.HDTV");
+        }
+
+        [Test]
         public void should_remove_a_release_that_maps_to_episodes_without_carrying_their_numbers()
         {
             _mappedTo["Series.S01.Part.1.1080p.HDTV"] = [MappedEpisode(1), MappedEpisode(2)];
@@ -355,6 +367,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [5], AbsoluteEpisodeNumbers = [5] }, Episodes(5), new[] { MappedEpisode(5) }).SetArgDisplayNames("absolute too");
             yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [5] }, Episodes(5), new[] { MappedEpisode(5) }).SetArgDisplayNames("absolute only");
             yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [30] }, Episodes(5), new[] { MappedEpisode(5, sceneAbsolute: 30) }).SetArgDisplayNames("scene absolute");
+            yield return new TestCaseData(SeriesTypes.Anime, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [1, 13] }, Episodes(2, 14), new[] { MappedEpisode(2, sceneEpisode: 1, sceneAbsolute: 1), MappedEpisode(14, sceneEpisode: 1, sceneAbsolute: 13, sceneSeason: 2) }).SetArgDisplayNames("scene absolutes in two scene seasons");
             yield return new TestCaseData(SeriesTypes.Standard, Episodes(1), Episodes(10, 11), new[] { MappedEpisode(10, sceneEpisode: 1), MappedEpisode(11, sceneEpisode: 1) }).SetArgDisplayNames("scene episode");
             yield return new TestCaseData(SeriesTypes.Standard, Episodes(1), new ParsedEpisodeInfo { SeasonNumbers = [2], EpisodeNumbers = [5] }, new[] { MappedEpisode(5, sceneEpisode: 1, seasonNumber: 2) }).SetArgDisplayNames("scene season");
             yield return new TestCaseData(SeriesTypes.Daily, new ParsedEpisodeInfo { AirDate = "2026-11-30", DailyPart = 1 }, new ParsedEpisodeInfo { AirDate = "2026-11-30", DailyPart = 2 }, new[] { MappedEpisode(1, airDate: "2026-11-30") }).SetArgDisplayNames("daily parts");
@@ -456,6 +469,23 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 2, 1)).Returns([first, second]);
             Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisode(_series.Id, 1, 1)).Returns(first);
             Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisode(_series.Id, 1, 2)).Returns(second);
+
+            Mocker.SetConstant<IParsingService>(Mocker.Resolve<ParsingService>());
+        }
+
+        // The real ParsingService, where season 2 absolute number 10 is scene episode 10, shared by episodes 5 and 6, and 11 is no episode
+        private void GivenRealParserWithASharedSceneEpisode()
+        {
+            var fifth = MappedEpisode(5, absolute: 17, sceneEpisode: 10, sceneAbsolute: 10, seasonNumber: 2, sceneSeason: 2);
+            var sixth = MappedEpisode(6, absolute: 18, sceneEpisode: 10, sceneAbsolute: 11, seasonNumber: 2, sceneSeason: 2);
+
+            _series.SeriesType = SeriesTypes.Anime;
+            _series.SeasonType = SeasonType.Official;
+
+            Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 2, 10)).Returns([fifth, sixth]);
+            Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 2, 11)).Returns([]);
+            Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisode(_series.Id, 2, 5)).Returns(fifth);
+            Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisode(_series.Id, 2, 6)).Returns(sixth);
 
             Mocker.SetConstant<IParsingService>(Mocker.Resolve<ParsingService>());
         }
