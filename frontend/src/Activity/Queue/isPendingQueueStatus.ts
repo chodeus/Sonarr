@@ -1,4 +1,4 @@
-// A pending release, delayed or waiting for its download client, is the only kind of queue item a grab takes
+// A pending release's queue status is its PendingReleaseReason; the queue leaves fallback releases out
 function isPendingQueueStatus(status: string) {
   return status === 'delay' || status === 'downloadClientUnavailable';
 }

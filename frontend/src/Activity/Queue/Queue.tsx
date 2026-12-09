@@ -39,6 +39,7 @@ import {
 } from 'Utilities/pagePopulator';
 import translate from 'Utilities/String/translate';
 import isPendingQueueStatus from './isPendingQueueStatus';
+import QueueActionError from './QueueActionError';
 import QueueFilterModal from './QueueFilterModal';
 import {
   setQueueOption,
@@ -59,7 +60,6 @@ import useQueue, {
   useGrabQueueItems,
   useRemoveQueueItems,
 } from './useQueue';
-import styles from './Queue.module.css';
 
 function QueueContent() {
   const executeCommand = useExecuteCommand();
@@ -81,8 +81,10 @@ function QueueContent() {
 
   const filters = useFilters();
 
-  const { isRemoving, removeQueueItems, removeError } = useRemoveQueueItems();
-  const { isGrabbing, grabQueueItems, grabError } = useGrabQueueItems();
+  const { isRemoving, removeQueueItems, removeError, clearRemoveError } =
+    useRemoveQueueItems();
+  const { isGrabbing, grabQueueItems, grabError, clearGrabError } =
+    useGrabQueueItems();
 
   const { count } = useQueueStatus();
 
@@ -358,19 +360,11 @@ function QueueContent() {
         <PageHeading scope={translate('Activity')} title={translate('Queue')} />
 
         {grabError ? (
-          <Alert kind={kinds.DANGER}>
-            <div className={styles.actionError} role="alert">
-              {grabError}
-            </div>
-          </Alert>
+          <QueueActionError error={grabError} onDismiss={clearGrabError} />
         ) : null}
 
         {removeError ? (
-          <Alert kind={kinds.DANGER}>
-            <div className={styles.actionError} role="alert">
-              {removeError}
-            </div>
-          </Alert>
+          <QueueActionError error={removeError} onDismiss={clearRemoveError} />
         ) : null}
 
         {isRefreshing && !isAllPopulated ? <LoadingIndicator /> : null}
