@@ -172,6 +172,18 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         }
 
         [Test]
+        public void should_keep_a_multi_season_pack_whose_aliased_season_maps_to_nothing_apart_from_a_pack_of_the_same_episodes()
+        {
+            GivenRealParserWithAPackAlias();
+            GivenPending("Series.Alias.S01-S02.720p.HDTV", new ParsedEpisodeInfo { SeasonNumbers = [1, 2], FullSeason = true }, Quality.HDTV720p);
+            GivenPending("Series.Alias.S01.1080p.HDTV", new ParsedEpisodeInfo { SeasonNumbers = [1], FullSeason = true }, Quality.HDTV1080p);
+
+            Subject.RemovePendingRelease(Pending("Series.Alias.S01.1080p.HDTV"));
+
+            AllStoredModels.Select(p => p.Title).Should().Equal("Series.Alias.S01-S02.720p.HDTV");
+        }
+
+        [Test]
         public void should_remove_a_release_that_maps_to_episodes_without_carrying_their_numbers()
         {
             _mappedTo["Series.S01.Part.1.1080p.HDTV"] = [MappedEpisode(1), MappedEpisode(2)];
@@ -486,6 +498,28 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 2, 11)).Returns([]);
             Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisode(_series.Id, 2, 5)).Returns(fifth);
             Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisode(_series.Id, 2, 6)).Returns(sixth);
+
+            Mocker.SetConstant<IParsingService>(Mocker.Resolve<ParsingService>());
+        }
+
+        // The real ParsingService, where a scene season alias moves seasons 1 and 2 to scene seasons 2 and 3; scene season 2 holds an episode of
+        // seasons 1 and 2, and scene season 3 none
+        private void GivenRealParserWithAPackAlias()
+        {
+            var first = MappedEpisode(1, sceneEpisode: 1, sceneSeason: 2);
+            var second = MappedEpisode(1, sceneEpisode: 2, seasonNumber: 2, sceneSeason: 2);
+            var alias = new SceneMapping { SeasonNumber = 2, SceneSeasonNumber = 1, SceneOrigin = "scene", Type = "ServicesProvider" };
+
+            _series.UseSceneNumbering = true;
+            _series.SeasonType = SeasonType.Official;
+
+            Mocker.GetMock<ISceneMappingService>().Setup(s => s.FindSceneMapping(It.IsAny<string>(), It.IsAny<string>(), 1)).Returns(alias);
+            Mocker.GetMock<ISceneMappingService>()
+                  .Setup(s => s.FindSceneMappings(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<IEnumerable<int>>()))
+                  .Returns(new Dictionary<int, SceneMapping> { [1] = alias, [2] = alias });
+
+            Mocker.GetMock<IEpisodeService>().Setup(s => s.GetEpisodesBySceneSeason(_series.Id, 2)).Returns([first, second]);
+            Mocker.GetMock<IEpisodeService>().Setup(s => s.GetEpisodeBySeries(_series.Id)).Returns([first, second]);
 
             Mocker.SetConstant<IParsingService>(Mocker.Resolve<ParsingService>());
         }
