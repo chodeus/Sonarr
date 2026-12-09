@@ -5,6 +5,7 @@ using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Crypto;
+using NzbDrone.Core.DataAugmentation.Scene;
 using NzbDrone.Core.Download.Pending;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.Jobs;
@@ -29,14 +30,12 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         private Series _otherSeries;
         private HashSet<int> _unmappedEpisodes;
         private Dictionary<string, Episode[]> _mappedTo;
-        private Dictionary<string, int> _mappedSeason;
 
         [SetUp]
         public void Setup()
         {
             _unmappedEpisodes = new HashSet<int>();
             _mappedTo = new Dictionary<string, Episode[]>();
-            _mappedSeason = new Dictionary<string, int>();
             _series = new Series
             {
                 Id = 1,
@@ -63,7 +62,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
                   .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<Series>()))
                   .Returns((ParsedEpisodeInfo info, Series series) => new RemoteEpisode
                   {
-                      MappedSeasonNumber = _mappedSeason.TryGetValue(info.ReleaseTitle, out var season) ? season : info.SeasonNumbers.Cast<int?>().FirstOrDefault(),
+                      MappedSeasonNumber = info.SeasonNumbers.Cast<int?>().FirstOrDefault(),
                       Episodes = _mappedTo.TryGetValue(info.ReleaseTitle, out var mapped)
                           ? mapped.ToList()
                           : info.EpisodeNumbers.Where(e => !_unmappedEpisodes.Contains(e))
@@ -139,21 +138,23 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         [Test]
         public void should_keep_a_release_whose_number_maps_to_nothing_in_its_aliased_season_apart_from_one_mapped_to_the_same_episodes()
         {
-            GivenAliasedPending("Series.S01E01E02.720p.HDTV", Episodes(1, 2), Quality.HDTV720p);
-            GivenAliasedPending("Series.S01E01.1080p.HDTV", Episodes(1), Quality.HDTV1080p);
+            GivenRealParserWithASeasonAlias();
+            GivenPending("Series.Alias.S01E01E02.720p.HDTV", Episodes(1, 2), Quality.HDTV720p);
+            GivenPending("Series.Alias.S01E01.1080p.HDTV", Episodes(1), Quality.HDTV1080p);
 
-            Subject.RemovePendingRelease(Pending("Series.S01E01.1080p.HDTV"));
+            Subject.RemovePendingRelease(Pending("Series.Alias.S01E01.1080p.HDTV"));
 
-            AllStoredModels.Select(p => p.Title).Should().Equal("Series.S01E01E02.720p.HDTV");
+            AllStoredModels.Select(p => p.Title).Should().Equal("Series.Alias.S01E01E02.720p.HDTV");
         }
 
         [Test]
         public void should_remove_with_a_release_mapped_through_a_season_alias_one_numbered_by_the_same_episodes()
         {
-            GivenAliasedPending("Series.S01E01.1080p.HDTV", Episodes(1), Quality.HDTV1080p);
+            GivenRealParserWithASeasonAlias();
+            GivenPending("Series.Alias.S01E01.1080p.HDTV", Episodes(1), Quality.HDTV1080p);
             GivenPending("Series.S01E01E02.720p.HDTV", Episodes(1, 2), Quality.HDTV720p);
 
-            Subject.RemovePendingRelease(Pending("Series.S01E01.1080p.HDTV"));
+            Subject.RemovePendingRelease(Pending("Series.Alias.S01E01.1080p.HDTV"));
 
             AllStoredModels.Should().BeEmpty();
         }
@@ -439,12 +440,24 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             GivenPending("Series.S01E01E02.1080p.HDTV", Episodes(1, 2), Quality.HDTV1080p);
         }
 
-        // A scene season alias looks up season 1 numbers in scene season 2, whose episode 1 is episodes 1 and 2 and whose episode 2 is none
-        private void GivenAliasedPending(string title, ParsedEpisodeInfo episodes, Quality quality)
+        // The real ParsingService, where a scene season alias looks up season 1 numbers in scene season 2, whose episode 1 is episodes 1 and 2 and whose episode 2 is none
+        private void GivenRealParserWithASeasonAlias()
         {
-            _mappedSeason[title] = 2;
-            _mappedTo[title] = [MappedEpisode(1, sceneEpisode: 1, sceneSeason: 2), MappedEpisode(2, sceneEpisode: 1, sceneSeason: 2)];
-            GivenPending(title, episodes, quality);
+            var first = MappedEpisode(1, sceneEpisode: 1, sceneSeason: 2);
+            var second = MappedEpisode(2, sceneEpisode: 1, sceneSeason: 2);
+
+            _series.UseSceneNumbering = true;
+            _series.SeasonType = SeasonType.Official;
+
+            Mocker.GetMock<ISceneMappingService>()
+                  .Setup(s => s.FindSceneMapping(It.IsAny<string>(), It.Is<string>(t => t.StartsWith("Series.Alias.")), 1))
+                  .Returns(new SceneMapping { SeasonNumber = 2, SceneSeasonNumber = 1, SceneOrigin = "scene", Type = "ServicesProvider" });
+
+            Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 2, 1)).Returns([first, second]);
+            Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisode(_series.Id, 1, 1)).Returns(first);
+            Mocker.GetMock<IEpisodeService>().Setup(s => s.FindEpisode(_series.Id, 1, 2)).Returns(second);
+
+            Mocker.SetConstant<IParsingService>(Mocker.Resolve<ParsingService>());
         }
 
         private int StoredId(string title)
