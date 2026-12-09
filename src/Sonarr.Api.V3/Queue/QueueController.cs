@@ -337,14 +337,22 @@ namespace Sonarr.Api.V3.Queue
                 _blocklistService.Block(pendingRelease.RemoteEpisode, "Pending release manually blocklisted", null);
             }
 
-            // Removing one also removes the others for its episodes, so a selected one can be gone already
-            if (_pendingReleaseService.FindPendingQueueItemObsolete(pendingRelease.Id) != null)
+            // Removing one also removes the others for its episodes, so it can be gone already, and a better
+            // release can hide the episode row selected: find it by its key, through any row still listed
+            var key = pendingRelease.ReleaseKey();
+            var episodeRow = _pendingReleaseService.GetPendingQueueObsolete().FirstOrDefault(p => p.ReleaseKey() == key);
+
+            if (episodeRow != null)
             {
-                _pendingReleaseService.RemovePendingQueueItemsObsolete(pendingRelease.Id);
+                _pendingReleaseService.RemovePendingQueueItemsObsolete(episodeRow.Id);
+                return;
             }
-            else if (_pendingReleaseService.FindPendingQueueItem(pendingRelease.Id) != null)
+
+            var detailsRow = _pendingReleaseService.GetPendingQueue().FirstOrDefault(p => p.ReleaseKey() == key);
+
+            if (detailsRow != null)
             {
-                _pendingReleaseService.RemovePendingQueueItems(pendingRelease.Id);
+                _pendingReleaseService.RemovePendingQueueItems(detailsRow.Id);
             }
         }
 

@@ -62,8 +62,8 @@ namespace Sonarr.Api.V3.Queue
             // Several ids can name one release (a row per episode, and its queue details row): grab it once
             foreach (var pendingRelease in pendingReleases.DistinctBy(p => p.ReleaseKey()))
             {
-                // Earlier grabs, here or elsewhere, can take it out of pending
-                var stillPending = _pendingReleaseService.GetV3PendingQueue().FirstOrDefault(p => p.Id == pendingRelease.Id);
+                // Earlier grabs can take it out of pending, and a better release can hide the episode row selected: find it by its key
+                var stillPending = _pendingReleaseService.GetV3PendingQueue().FirstOrDefault(p => p.ReleaseKey() == pendingRelease.ReleaseKey());
 
                 if (stillPending == null)
                 {
