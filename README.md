@@ -70,6 +70,10 @@
   - qBittorrent's failures now reach the caller. When it refuses the category (409, for a category it doesn't have), the error says "Check that the category exists in qBittorrent." Its API v1 proxy falls back to `setLabel` only when `setCategory` doesn't exist (404).
   - rTorrent and Transmission no longer catch a failed label change. rTorrent pushes its post-import view before the label, so a failed label no longer skips the view. Transmission keeps the post-import label when it differs from the category only by case.
   - "Change category" now answers with the client's error and keeps the download in the queue. After an automatic import, the failure is logged as an error with the client's message.
+- **A category change that failed after import is tried again** — branch [`fix/post-import-category-retry`](https://github.com/chodeus/Sonarr/tree/fix/post-import-category-retry), built on `fix/post-import-category-failure`, not submitted
+  - When the post-import category change fails after an automatic import, Sonarr now logs a warning with the client's message and tries again as the download client answers later queue refreshes, up to 5 times. After the 5th failed retry it logs an error naming the download and the client, saying to set its post-import category or tags by hand.
+  - A refresh the client doesn't answer neither retries nor uses up a retry. A download is dropped from the retries, with an Info line saying why, when the client no longer lists it, it was grabbed again, or the client no longer has a post-import category or tags.
+  - Retries are kept in memory, so a restart forgets them.
 
 ## How the build works
 
