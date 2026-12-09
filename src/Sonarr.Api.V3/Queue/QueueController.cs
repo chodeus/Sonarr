@@ -76,7 +76,7 @@ namespace Sonarr.Api.V3.Queue
         [RestDeleteById]
         public void RemoveAction(int id, bool removeFromClient = true, bool blocklist = false, bool skipRedownload = false, bool changeCategory = false)
         {
-            var pendingRelease = _pendingReleaseService.FindStoredPendingQueueItem(id);
+            var pendingRelease = _pendingReleaseService.FindV3StoredPendingQueueItem(id);
 
             if (pendingRelease != null)
             {
@@ -106,7 +106,7 @@ namespace Sonarr.Api.V3.Queue
 
             foreach (var id in resource.Ids.Distinct())
             {
-                var pendingRelease = _pendingReleaseService.FindStoredPendingQueueItem(id);
+                var pendingRelease = _pendingReleaseService.FindV3StoredPendingQueueItem(id);
 
                 if (pendingRelease != null)
                 {

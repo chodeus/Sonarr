@@ -3,6 +3,8 @@ using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using FluentAssertions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Blocklisting;
@@ -64,6 +66,26 @@ namespace NzbDrone.Api.Test.v5.Queue
             QueueController().RemoveAction(id, QueueRemovalMethod.RemoveFromClient, QueueBlocklistMethod.DoNotBlocklist);
 
             Table.Select(p => p.Title).Should().Equal("Series.S01E02.1080p.HDTV");
+        }
+
+        [Test]
+        public async Task should_blocklist_a_release_once_and_name_an_episode_row_id_the_v5_queue_never_lists()
+        {
+            GivenPending(1, "Series.S01E01.1080p.HDTV", Quality.HDTV1080p, 1);
+            var detailsId = PendingReleaseService.GetPendingQueue().Single().Id;
+            var rowId = PendingReleaseService.GetPendingQueueObsolete().Single().Id;
+            var blocklistService = new Mock<IBlocklistService>();
+            var controller = QueueController(blocklistService.Object);
+            controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+
+            var thrown = Assert.Catch(() => controller.RemoveMany(new QueueBulkResource { Ids = [detailsId, rowId] }, QueueRemovalMethod.RemoveFromClient, QueueBlocklistMethod.BlocklistOnly));
+            var (status, message) = await ErrorAnswer.For(thrown);
+
+            blocklistService.Verify(s => s.Block(It.IsAny<RemoteEpisode>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once());
+            Table.Should().BeEmpty();
+            status.Should().Be(HttpStatusCode.Conflict);
+            message.Should().Be($"Couldn't remove:\nQueue item {rowId}: not in the queue");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]
@@ -131,7 +153,7 @@ namespace NzbDrone.Api.Test.v5.Queue
             return id;
         }
 
-        private QueueController QueueController()
+        private QueueController QueueController(IBlocklistService blocklistService = null)
         {
             return new QueueController(Mock.Of<IBroadcastSignalRMessage>(),
                                        Mock.Of<IQueueService>(),
@@ -141,7 +163,7 @@ namespace NzbDrone.Api.Test.v5.Queue
                                        Mock.Of<IFailedDownloadService>(),
                                        Mock.Of<IIgnoredDownloadService>(),
                                        Mock.Of<IProvideDownloadClient>(),
-                                       Mock.Of<IBlocklistService>());
+                                       blocklistService ?? Mock.Of<IBlocklistService>());
         }
     }
 }

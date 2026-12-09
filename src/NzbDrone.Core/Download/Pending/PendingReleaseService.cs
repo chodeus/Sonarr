@@ -33,6 +33,7 @@ namespace NzbDrone.Core.Download.Pending
         List<Queue.Queue> GetPendingQueue();
         Queue.Queue FindPendingQueueItem(int queueId);
         Queue.Queue FindStoredPendingQueueItem(int queueId);
+        Queue.Queue FindStoredPendingQueueItemObsolete(int queueId);
         void RemovePendingQueueItems(int queueId);
         RemoteEpisode OldestPendingRelease(int seriesId, int[] episodeIds);
         List<Queue.Queue> GetPendingQueueObsolete();
@@ -279,19 +280,28 @@ namespace NzbDrone.Core.Download.Pending
             return GetPendingQueueObsolete().SingleOrDefault(p => p.Id == queueId);
         }
 
-        // Unlike the queue lists, also finds a release a better one hides or whose episodes no longer map, by its details id or an
-        // episode row's
+        // Unlike the queue list, also finds a release a better one hides or whose episodes no longer map
         public Queue.Queue FindStoredPendingQueueItem(int queueId)
+        {
+            var pendingRelease = GetPendingReleases().FirstOrDefault(p => p.Reason != PendingReleaseReason.Fallback && GetQueueId(p) == queueId);
+
+            if (pendingRelease == null)
+            {
+                return null;
+            }
+
+            var nextRssSync = new Lazy<DateTime>(() => _taskManager.GetNextExecution(typeof(RssSyncCommand)));
+
+            return GetQueueItem(pendingRelease, nextRssSync, pendingRelease.RemoteEpisode.Episodes);
+        }
+
+        // Unlike the v3 queue list, also finds a release by an episode row a better release hides
+        public Queue.Queue FindStoredPendingQueueItemObsolete(int queueId)
         {
             var nextRssSync = new Lazy<DateTime>(() => _taskManager.GetNextExecution(typeof(RssSyncCommand)));
 
             foreach (var pendingRelease in GetPendingReleases().Where(p => p.Reason != PendingReleaseReason.Fallback))
             {
-                if (GetQueueId(pendingRelease) == queueId)
-                {
-                    return GetQueueItem(pendingRelease, nextRssSync, pendingRelease.RemoteEpisode.Episodes);
-                }
-
                 var episode = pendingRelease.RemoteEpisode.Episodes.FirstOrDefault(e => GetQueueId(pendingRelease, e) == queueId);
 
                 if (episode != null)
@@ -341,15 +351,12 @@ namespace NzbDrone.Core.Download.Pending
             UpdatePendingReleases();
         }
 
-        // As the v5 queue groups them, by the episodes they map to; parsed numbers only when one doesn't map
+        // As the v5 queue groups them, by the episodes they map to, unless either may have left a number unmapped
         private static bool IsForSameEpisodes(PendingRelease release, PendingRelease targetItem)
         {
-            var episodes = release.RemoteEpisode.Episodes;
-            var targetEpisodes = targetItem.RemoteEpisode.Episodes;
-
-            if (episodes.Any() && targetEpisodes.Any())
+            if (MapsAsManyEpisodesAsNumbers(release) && MapsAsManyEpisodesAsNumbers(targetItem))
             {
-                return episodes.Select(e => e.Id).Order().SequenceEqual(targetEpisodes.Select(e => e.Id).Order());
+                return release.RemoteEpisode.Episodes.Select(e => e.Id).Order().SequenceEqual(targetItem.RemoteEpisode.Episodes.Select(e => e.Id).Order());
             }
 
             // Daily, anime and special releases can parse to no season or episode numbers
@@ -362,6 +369,15 @@ namespace NzbDrone.Core.Download.Pending
                    info.SpecialAbsoluteEpisodeNumbers.SequenceEqual(target.SpecialAbsoluteEpisodeNumbers) &&
                    info.AirDate == target.AirDate &&
                    info.DailyPart == target.DailyPart;
+        }
+
+        // Fewer episodes than parsed numbers can mean one didn't map: fail closed on the parsed numbers
+        private static bool MapsAsManyEpisodesAsNumbers(PendingRelease release)
+        {
+            var info = release.ParsedEpisodeInfo;
+            var numbers = new[] { 1, info.EpisodeNumbers.Length, info.AbsoluteEpisodeNumbers.Length, info.SpecialAbsoluteEpisodeNumbers.Length }.Max();
+
+            return release.RemoteEpisode.Episodes.Count >= numbers;
         }
 
         public RemoteEpisode OldestPendingRelease(int seriesId, int[] episodeIds)

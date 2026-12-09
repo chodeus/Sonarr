@@ -12,6 +12,12 @@ namespace Sonarr.Api.V3.Queue
             return pendingReleaseService.GetPendingQueueObsolete().Concat(pendingReleaseService.GetPendingQueue()).ToList();
         }
 
+        // Either id, among every stored pending release
+        public static NzbDrone.Core.Queue.Queue FindV3StoredPendingQueueItem(this IPendingReleaseService pendingReleaseService, int id)
+        {
+            return pendingReleaseService.FindStoredPendingQueueItemObsolete(id) ?? pendingReleaseService.FindStoredPendingQueueItem(id);
+        }
+
         // The rows of one release are rebuilt as new objects when the pending releases reload; two indexers can share a guid
         public static (int IndexerId, string Guid, string Title) ReleaseKey(this NzbDrone.Core.Queue.Queue pendingRelease)
         {
