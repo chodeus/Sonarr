@@ -4,6 +4,7 @@ using System.Linq;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
+using NzbDrone.Common.Crypto;
 using NzbDrone.Core.Download.Pending;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.Jobs;
@@ -26,11 +27,13 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
 
         private Series _series;
         private HashSet<int> _unmappedEpisodes;
+        private HashSet<string> _sceneSwapped;
 
         [SetUp]
         public void Setup()
         {
             _unmappedEpisodes = new HashSet<int>();
+            _sceneSwapped = new HashSet<string>();
             _series = new Series
             {
                 Id = 1,
@@ -53,11 +56,18 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
 
             Mocker.GetMock<IParsingService>()
                   .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<Series>()))
-                  .Returns((ParsedEpisodeInfo info, Series series) => new RemoteEpisode
+                  .Returns((ParsedEpisodeInfo info, Series series) =>
                   {
-                      Episodes = info.EpisodeNumbers.Where(e => !_unmappedEpisodes.Contains(e))
-                                                    .Select(e => new Episode { Id = 100 + e, SeasonNumber = 1, EpisodeNumber = e })
-                                                    .ToList()
+                      var episodes = info.EpisodeNumbers.Where(e => !_unmappedEpisodes.Contains(e))
+                                                        .Select(e => new Episode { Id = 100 + e, SeasonNumber = 1, EpisodeNumber = e })
+                                                        .ToList();
+
+                      if (_sceneSwapped.Contains(info.ReleaseTitle))
+                      {
+                          episodes.Reverse();
+                      }
+
+                      return new RemoteEpisode { Episodes = episodes };
                   });
 
             Mocker.GetMock<IDelayProfileService>()
@@ -95,6 +105,69 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             GivenPending("Series.S01E01E02.720p.HDTV", Episodes(1, 2), Quality.HDTV720p);
 
             Subject.GetPendingQueue().Select(q => q.Title).Should().BeEquivalentTo("Series.S01E01.1080p.HDTV", "Series.S01E01E02.720p.HDTV");
+        }
+
+        [Test]
+        public void should_list_one_release_for_the_same_episodes_whichever_order_they_map_in()
+        {
+            GivenSceneSwappedPending();
+
+            Subject.GetPendingQueue().Select(q => q.Title).Should().Equal("Series.S01E01E02.1080p.HDTV");
+        }
+
+        [Test]
+        public void should_remove_the_releases_for_the_same_episodes_whichever_order_they_map_in()
+        {
+            GivenSceneSwappedPending();
+            GivenPending("Series.S01E03.720p.HDTV", 3, Quality.HDTV720p);
+
+            Subject.RemovePendingRelease(Pending("Series.S01E01E02.1080p.HDTV"));
+
+            AllStoredModels.Select(p => p.Title).Should().Equal("Series.S01E03.720p.HDTV");
+        }
+
+        [Test]
+        public void should_find_a_release_a_better_one_hides_from_both_queues_by_either_v3_id()
+        {
+            GivenPending("Series.S01E01.720p.HDTV", 1, Quality.HDTV720p);
+            GivenPending("Series.S01E01.1080p.HDTV", 1, Quality.HDTV1080p);
+            var id = StoredId("Series.S01E01.720p.HDTV");
+            Subject.GetPendingQueue().Concat(Subject.GetPendingQueueObsolete()).Should().OnlyContain(q => q.Title == "Series.S01E01.1080p.HDTV");
+
+            Subject.FindStoredPendingQueueItem(HashConverter.GetHashInt31($"pending-{id}")).Title.Should().Be("Series.S01E01.720p.HDTV");
+            Subject.FindStoredPendingQueueItem(HashConverter.GetHashInt31($"pending-{id}-ep101")).Title.Should().Be("Series.S01E01.720p.HDTV");
+        }
+
+        [Test]
+        public void should_find_by_its_details_id_a_release_whose_episodes_no_longer_map()
+        {
+            GivenPending("Series.S01E02.1080p.HDTV", 2, Quality.HDTV1080p);
+            _unmappedEpisodes.Add(2);
+            Subject.Handle(new ApplicationStartedEvent());
+            Subject.GetPendingQueue().Should().BeEmpty();
+
+            Subject.FindStoredPendingQueueItem(HashConverter.GetHashInt31($"pending-{StoredId("Series.S01E02.1080p.HDTV")}")).Title.Should().Be("Series.S01E02.1080p.HDTV");
+        }
+
+        [Test]
+        public void should_not_find_a_fallback_release()
+        {
+            GivenPending("Series.S01E01.720p.HDTV", Episodes(1), Quality.HDTV720p, PendingReleaseReason.Fallback);
+
+            Subject.FindStoredPendingQueueItem(HashConverter.GetHashInt31($"pending-{StoredId("Series.S01E01.720p.HDTV")}")).Should().BeNull();
+        }
+
+        [Test]
+        public void should_remove_the_releases_mapped_to_the_same_episodes_whatever_numbers_they_carry()
+        {
+            _series.SeriesType = SeriesTypes.Anime;
+            GivenPending("Series.S01E05.005.1080p", new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [5], AbsoluteEpisodeNumbers = [5] }, Quality.HDTV1080p);
+            GivenPending("Series.S01E05.720p", Episodes(5), Quality.HDTV720p);
+            GivenPending("Series.S01E06.1080p", Episodes(6), Quality.HDTV1080p);
+
+            Subject.RemovePendingRelease(Pending("Series.S01E05.005.1080p"));
+
+            AllStoredModels.Select(p => p.Title).Should().Equal("Series.S01E06.1080p");
         }
 
         [TestCaseSource(nameof(OtherEpisodesWithoutEpisodeNumbers))]
@@ -158,17 +231,18 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             GivenPending(title, Episodes(episodeNumber), quality);
         }
 
-        private void GivenPending(string title, ParsedEpisodeInfo episodes, Quality quality)
+        private void GivenPending(string title, ParsedEpisodeInfo episodes, Quality quality, PendingReleaseReason reason = PendingReleaseReason.Delay)
         {
             Db.Insert(new PendingRelease
             {
                 SeriesId = _series.Id,
                 Title = title,
-                Reason = PendingReleaseReason.Delay,
+                Reason = reason,
                 Added = PublishDate,
                 ParsedEpisodeInfo = new ParsedEpisodeInfo
                 {
                     SeriesTitle = "Series",
+                    ReleaseTitle = title,
                     SeasonNumbers = episodes.SeasonNumbers,
                     EpisodeNumbers = episodes.EpisodeNumbers,
                     AbsoluteEpisodeNumbers = episodes.AbsoluteEpisodeNumbers,
@@ -182,6 +256,19 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             });
 
             Subject.Handle(new ApplicationStartedEvent());
+        }
+
+        // Scene numbering can swap two episodes, so a release can map to them in the other order
+        private void GivenSceneSwappedPending()
+        {
+            _sceneSwapped.Add("Series.S01E01E02.720p.HDTV");
+            GivenPending("Series.S01E01E02.720p.HDTV", Episodes(1, 2), Quality.HDTV720p);
+            GivenPending("Series.S01E01E02.1080p.HDTV", Episodes(1, 2), Quality.HDTV1080p);
+        }
+
+        private int StoredId(string title)
+        {
+            return AllStoredModels.Single(p => p.Title == title).Id;
         }
 
         private RemoteEpisode Pending(string title)

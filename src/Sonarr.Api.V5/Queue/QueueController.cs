@@ -73,7 +73,7 @@ namespace Sonarr.Api.V5.Queue
         {
             ValidateRemovalOptions(removalMethod, blocklistMethod);
 
-            var pendingRelease = _pendingReleaseService.FindPendingQueueItem(id);
+            var pendingRelease = _pendingReleaseService.FindStoredPendingQueueItem(id);
 
             if (pendingRelease != null)
             {
@@ -103,13 +103,12 @@ namespace Sonarr.Api.V5.Queue
 
             var failures = new BulkFailures("remove");
             var trackedDownloadIds = new List<string>();
-            var pendingQueue = _pendingReleaseService.GetPendingQueue();
             var pendingToRemove = new List<NzbDrone.Core.Queue.Queue>();
             var trackedToRemove = new List<TrackedDownload>();
 
             foreach (var id in resource.Ids.Distinct())
             {
-                var pendingRelease = pendingQueue.SingleOrDefault(p => p.Id == id);
+                var pendingRelease = _pendingReleaseService.FindStoredPendingQueueItem(id);
 
                 if (pendingRelease != null)
                 {

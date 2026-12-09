@@ -46,7 +46,10 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
 
             Mocker.GetMock<IParsingService>()
                   .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<Series>()))
-                  .Returns(new RemoteEpisode { Episodes = new List<Episode> { _episode } });
+                  .Returns((ParsedEpisodeInfo info, Series series) => new RemoteEpisode
+                  {
+                      Episodes = info.EpisodeNumbers.Select(e => new Episode { Id = EpisodeId(info.SeasonNumbers.Single(), e) }).ToList()
+                  });
 
             Mocker.GetMock<IParsingService>()
                   .Setup(s => s.GetEpisodes(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<Series>(), It.IsAny<bool>(), null))
@@ -74,7 +77,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         {
             AddPending(id: 1, seasonNumber: 2, episodes: new[] { 3 });
 
-            var queueId = HashConverter.GetHashInt31(string.Format("pending-{0}-ep{1}", 1, _episode.Id));
+            var queueId = HashConverter.GetHashInt31(string.Format("pending-{0}-ep{1}", 1, EpisodeId(2, 3)));
 
             InitializeReleases();
             Subject.RemovePendingQueueItemsObsolete(queueId);
@@ -90,7 +93,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             AddPending(id: 3, seasonNumber: 2, episodes: new[] { 3 });
             AddPending(id: 4, seasonNumber: 2, episodes: new[] { 3 });
 
-            var queueId = HashConverter.GetHashInt31(string.Format("pending-{0}-ep{1}", 3, _episode.Id));
+            var queueId = HashConverter.GetHashInt31(string.Format("pending-{0}-ep{1}", 3, EpisodeId(2, 3)));
 
             InitializeReleases();
             Subject.RemovePendingQueueItemsObsolete(queueId);
@@ -106,7 +109,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             AddPending(id: 3, seasonNumber: 3, episodes: new[] { 1 });
             AddPending(id: 4, seasonNumber: 3, episodes: new[] { 1 });
 
-            var queueId = HashConverter.GetHashInt31(string.Format("pending-{0}-ep{1}", 1, _episode.Id));
+            var queueId = HashConverter.GetHashInt31(string.Format("pending-{0}-ep{1}", 1, EpisodeId(2, 1)));
 
             InitializeReleases();
             Subject.RemovePendingQueueItemsObsolete(queueId);
@@ -122,7 +125,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             AddPending(id: 3, seasonNumber: 2, episodes: new[] { 2 });
             AddPending(id: 4, seasonNumber: 2, episodes: new[] { 3 });
 
-            var queueId = HashConverter.GetHashInt31(string.Format("pending-{0}-ep{1}", 1, _episode.Id));
+            var queueId = HashConverter.GetHashInt31(string.Format("pending-{0}-ep{1}", 1, EpisodeId(2, 1)));
 
             InitializeReleases();
             Subject.RemovePendingQueueItemsObsolete(queueId);
@@ -136,7 +139,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             AddPending(id: 1, seasonNumber: 2, episodes: new[] { 1 });
             AddPending(id: 2, seasonNumber: 2, episodes: new[] { 1, 2 });
 
-            var queueId = HashConverter.GetHashInt31(string.Format("pending-{0}-ep{1}", 1, _episode.Id));
+            var queueId = HashConverter.GetHashInt31(string.Format("pending-{0}-ep{1}", 1, EpisodeId(2, 1)));
 
             InitializeReleases();
             Subject.RemovePendingQueueItemsObsolete(queueId);
@@ -150,12 +153,17 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             AddPending(id: 1, seasonNumber: 2, episodes: new[] { 1 });
             AddPending(id: 2, seasonNumber: 2, episodes: new[] { 1, 2 });
 
-            var queueId = HashConverter.GetHashInt31(string.Format("pending-{0}-ep{1}", 2, _episode.Id));
+            var queueId = HashConverter.GetHashInt31(string.Format("pending-{0}-ep{1}", 2, EpisodeId(2, 1)));
 
             InitializeReleases();
             Subject.RemovePendingQueueItemsObsolete(queueId);
 
             AssertRemoved(2);
+        }
+
+        private static int EpisodeId(int seasonNumber, int episodeNumber)
+        {
+            return (seasonNumber * 100) + episodeNumber;
         }
 
         private void AssertRemoved(params int[] ids)

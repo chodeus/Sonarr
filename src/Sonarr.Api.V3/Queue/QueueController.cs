@@ -76,7 +76,7 @@ namespace Sonarr.Api.V3.Queue
         [RestDeleteById]
         public void RemoveAction(int id, bool removeFromClient = true, bool blocklist = false, bool skipRedownload = false, bool changeCategory = false)
         {
-            var pendingRelease = _pendingReleaseService.GetV3PendingQueue().FirstOrDefault(p => p.Id == id);
+            var pendingRelease = _pendingReleaseService.FindStoredPendingQueueItem(id);
 
             if (pendingRelease != null)
             {
@@ -101,13 +101,12 @@ namespace Sonarr.Api.V3.Queue
         {
             var failures = new BulkFailures("remove");
             var trackedDownloadIds = new List<string>();
-            var pendingQueue = _pendingReleaseService.GetV3PendingQueue();
             var pendingToRemove = new List<NzbDrone.Core.Queue.Queue>();
             var trackedToRemove = new List<TrackedDownload>();
 
             foreach (var id in resource.Ids.Distinct())
             {
-                var pendingRelease = pendingQueue.FirstOrDefault(p => p.Id == id);
+                var pendingRelease = _pendingReleaseService.FindStoredPendingQueueItem(id);
 
                 if (pendingRelease != null)
                 {

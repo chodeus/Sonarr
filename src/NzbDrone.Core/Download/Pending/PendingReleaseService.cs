@@ -32,6 +32,7 @@ namespace NzbDrone.Core.Download.Pending
         List<RemoteEpisode> GetPendingRemoteEpisodes(int seriesId);
         List<Queue.Queue> GetPendingQueue();
         Queue.Queue FindPendingQueueItem(int queueId);
+        Queue.Queue FindStoredPendingQueueItem(int queueId);
         void RemovePendingQueueItems(int queueId);
         RemoteEpisode OldestPendingRelease(int seriesId, int[] episodeIds);
         List<Queue.Queue> GetPendingQueueObsolete();
@@ -278,6 +279,29 @@ namespace NzbDrone.Core.Download.Pending
             return GetPendingQueueObsolete().SingleOrDefault(p => p.Id == queueId);
         }
 
+        // Unlike the queue lists, finds a release a better one hides or whose episodes no longer map, by either id v3 gives it
+        public Queue.Queue FindStoredPendingQueueItem(int queueId)
+        {
+            var nextRssSync = new Lazy<DateTime>(() => _taskManager.GetNextExecution(typeof(RssSyncCommand)));
+
+            foreach (var pendingRelease in GetPendingReleases().Where(p => p.Reason != PendingReleaseReason.Fallback))
+            {
+                if (GetQueueId(pendingRelease) == queueId)
+                {
+                    return GetQueueItem(pendingRelease, nextRssSync, pendingRelease.RemoteEpisode.Episodes);
+                }
+
+                var episode = pendingRelease.RemoteEpisode.Episodes.FirstOrDefault(e => GetQueueId(pendingRelease, e) == queueId);
+
+                if (episode != null)
+                {
+                    return GetQueueItem(pendingRelease, nextRssSync, episode);
+                }
+            }
+
+            return null;
+        }
+
         public void RemovePendingQueueItems(int queueId)
         {
             RemoveWithItsEpisodes(FindPendingRelease(queueId));
@@ -303,18 +327,28 @@ namespace NzbDrone.Core.Download.Pending
 
         private void RemoveWithItsEpisodes(PendingRelease targetItem)
         {
-            var seriesReleases = _repository.AllBySeriesId(targetItem.SeriesId);
-
-            var releasesToRemove = seriesReleases.Where(c => IsForSameEpisodes(c.ParsedEpisodeInfo, targetItem.ParsedEpisodeInfo));
+            var releasesToRemove = GetPendingReleases(targetItem.SeriesId).Where(c => IsForSameEpisodes(c, targetItem));
 
             _repository.DeleteMany(releasesToRemove.Select(c => c.Id));
 
             UpdatePendingReleases();
         }
 
-        // Daily, anime and special releases can parse to no season or episode numbers
-        private static bool IsForSameEpisodes(ParsedEpisodeInfo info, ParsedEpisodeInfo target)
+        // As the queue groups them, by the episodes they map to; parsed numbers only for one that doesn't map
+        private static bool IsForSameEpisodes(PendingRelease release, PendingRelease targetItem)
         {
+            var episodes = release.RemoteEpisode.Episodes;
+            var targetEpisodes = targetItem.RemoteEpisode.Episodes;
+
+            if (episodes.Any() && targetEpisodes.Any())
+            {
+                return episodes.Select(e => e.Id).Order().SequenceEqual(targetEpisodes.Select(e => e.Id).Order());
+            }
+
+            // Daily, anime and special releases can parse to no season or episode numbers
+            var info = release.ParsedEpisodeInfo;
+            var target = targetItem.ParsedEpisodeInfo;
+
             return info.SeasonNumbers.SequenceEqual(target.SeasonNumbers) &&
                    info.EpisodeNumbers.SequenceEqual(target.EpisodeNumbers) &&
                    info.AbsoluteEpisodeNumbers.SequenceEqual(target.AbsoluteEpisodeNumbers) &&

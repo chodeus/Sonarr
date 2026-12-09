@@ -54,6 +54,7 @@ namespace NzbDrone.Api.Test.v5.Queue
 
             _pendingReleaseService.Setup(s => s.GetPendingQueue()).Returns(() => _pending.ToList());
             _pendingReleaseService.Setup(s => s.FindPendingQueueItem(It.IsAny<int>())).Returns((int id) => _pending.SingleOrDefault(p => p.Id == id));
+            _pendingReleaseService.Setup(s => s.FindStoredPendingQueueItem(It.IsAny<int>())).Returns((int id) => _pending.SingleOrDefault(p => p.Id == id));
 
             _downloadService.Setup(s => s.DownloadReport(It.IsAny<RemoteEpisode>(), null)).Returns(Task.CompletedTask);
             _downloadClientProvider.Setup(p => p.Find(1)).Returns(_downloadClient.Object);
