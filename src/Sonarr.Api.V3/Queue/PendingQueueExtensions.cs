@@ -12,7 +12,7 @@ namespace Sonarr.Api.V3.Queue
             return pendingReleaseService.GetPendingQueueObsolete().Concat(pendingReleaseService.GetPendingQueue()).ToList();
         }
 
-        // Either id, among every stored pending release
+        // Either id, among the stored pending releases the queue can show, listed or hidden
         public static NzbDrone.Core.Queue.Queue FindV3StoredPendingQueueItem(this IPendingReleaseService pendingReleaseService, int id)
         {
             return pendingReleaseService.FindStoredPendingQueueItemObsolete(id) ?? pendingReleaseService.FindStoredPendingQueueItem(id);
