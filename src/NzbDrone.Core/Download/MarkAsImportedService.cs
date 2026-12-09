@@ -122,7 +122,7 @@ namespace NzbDrone.Core.Download
                     ? _failedMarks.TryRemove(failedMark)
                     : _failedMarks.TryUpdate(failedMark.Key, new FailedMark(failedMark.Value.DownloadClientId, failedMark.Value.Title, retry), failedMark.Value);
 
-                // An import during this call removed or replaced the entry, and logged its own outcome.
+                // An import during this call marked it or recorded a newer failure: that outcome stands.
                 if (!stillOurs)
                 {
                     return;
