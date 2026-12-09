@@ -106,12 +106,12 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             Subject.GetPendingQueue().Select(q => q.Title).Should().BeEquivalentTo("Series.S01E01.1080p.HDTV", "Series.S01E01E02.720p.HDTV");
         }
 
-        [TestCaseSource(nameof(MapsFewerEpisodesThanNumbers))]
-        public void should_keep_a_release_that_maps_fewer_episodes_than_one_form_of_its_numbers_lists(ParsedEpisodeInfo partlyMapped, ParsedEpisodeInfo removed)
+        [TestCaseSource(nameof(MayNotHaveMappedEveryNumber))]
+        public void should_keep_a_release_that_may_not_have_mapped_every_number_when_removing_one_for_the_episodes_it_maps(ParsedEpisodeInfo partlyMapped, ParsedEpisodeInfo removed, int[] mappedTo)
         {
             _series.SeriesType = SeriesTypes.Anime;
-            _sceneEpisodes["Series.Partly.Mapped.720p.HDTV"] = [1];
-            _sceneEpisodes["Series.Removed.1080p.HDTV"] = [1];
+            _sceneEpisodes["Series.Partly.Mapped.720p.HDTV"] = mappedTo;
+            _sceneEpisodes["Series.Removed.1080p.HDTV"] = mappedTo;
             GivenPending("Series.Partly.Mapped.720p.HDTV", partlyMapped, Quality.HDTV720p);
             GivenPending("Series.Removed.1080p.HDTV", removed, Quality.HDTV1080p);
 
@@ -291,11 +291,13 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             AllStoredModels.Select(p => p.Title).Should().Equal("Series.S01E02.720p.HDTV");
         }
 
-        private static IEnumerable<TestCaseData> MapsFewerEpisodesThanNumbers()
+        // As one scene number can, absolute 1 maps to both episodes where a number listed apart is named
+        private static IEnumerable<TestCaseData> MayNotHaveMappedEveryNumber()
         {
-            yield return new TestCaseData(new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1, 2], AbsoluteEpisodeNumbers = [1] }, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [1] }).SetArgDisplayNames("episode numbers");
-            yield return new TestCaseData(new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1], AbsoluteEpisodeNumbers = [1, 2] }, Episodes(1)).SetArgDisplayNames("absolute");
-            yield return new TestCaseData(new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1], SpecialAbsoluteEpisodeNumbers = [1, 2] }, Episodes(1)).SetArgDisplayNames("special");
+            yield return new TestCaseData(new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1, 2], AbsoluteEpisodeNumbers = [1, 2] }, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [1, 2] }, new[] { 1 }).SetArgDisplayNames("fewer episodes");
+            yield return new TestCaseData(new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1], AbsoluteEpisodeNumbers = [1, 2] }, Episodes(1), new[] { 1, 2 }).SetArgDisplayNames("absolute listed apart");
+            yield return new TestCaseData(new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1, 2], AbsoluteEpisodeNumbers = [1] }, new ParsedEpisodeInfo { AbsoluteEpisodeNumbers = [1] }, new[] { 1, 2 }).SetArgDisplayNames("episode numbers listed apart");
+            yield return new TestCaseData(new ParsedEpisodeInfo { SeasonNumbers = [1], EpisodeNumbers = [1], SpecialAbsoluteEpisodeNumbers = [1, 2] }, Episodes(1), new[] { 1, 2 }).SetArgDisplayNames("special listed apart");
         }
 
         private static IEnumerable<TestCaseData> MappedToTheSameEpisodes()

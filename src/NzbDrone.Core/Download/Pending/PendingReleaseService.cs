@@ -358,7 +358,7 @@ namespace NzbDrone.Core.Download.Pending
             var info = release.ParsedEpisodeInfo;
             var target = targetItem.ParsedEpisodeInfo;
 
-            if (MapsAsManyEpisodesAsNumbers(release) && MapsAsManyEpisodesAsNumbers(targetItem))
+            if (CanCompareMappedEpisodes(release) && CanCompareMappedEpisodes(targetItem))
             {
                 return release.RemoteEpisode.Episodes.Select(e => e.Id).Order().SequenceEqual(targetItem.RemoteEpisode.Episodes.Select(e => e.Id).Order()) &&
                        SharedNumbersAgree(info, target);
@@ -388,13 +388,14 @@ namespace NzbDrone.Core.Download.Pending
             return shared.Any() && shared.All(f => f.Agree);
         }
 
-        // Fewer episodes than parsed numbers can mean one didn't map: fail closed on the parsed numbers
-        private static bool MapsAsManyEpisodesAsNumbers(PendingRelease release)
+        // Fails closed on the parsed numbers when a number may not have mapped: fewer episodes than numbers, or numbering forms that
+        // list different counts, as one scene number can map to several episodes
+        private static bool CanCompareMappedEpisodes(PendingRelease release)
         {
             var info = release.ParsedEpisodeInfo;
-            var numbers = new[] { 1, info.EpisodeNumbers.Length, info.AbsoluteEpisodeNumbers.Length, info.SpecialAbsoluteEpisodeNumbers.Length }.Max();
+            var counts = new[] { info.EpisodeNumbers.Length, info.AbsoluteEpisodeNumbers.Length, info.SpecialAbsoluteEpisodeNumbers.Length }.Where(c => c > 0).Distinct().ToList();
 
-            return release.RemoteEpisode.Episodes.Count >= numbers;
+            return counts.Count <= 1 && release.RemoteEpisode.Episodes.Count >= counts.DefaultIfEmpty(1).Single();
         }
 
         public RemoteEpisode OldestPendingRelease(int seriesId, int[] episodeIds)
