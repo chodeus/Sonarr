@@ -6,8 +6,10 @@ using FluentAssertions;
 using NLog;
 using NLog.Targets;
 using NUnit.Framework;
+using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.Clients;
 using NzbDrone.Core.Exceptions;
+using NzbDrone.Core.Parser.Model;
 using NzbDrone.Test.Common;
 using Sonarr.Http.ErrorManagement;
 
@@ -76,6 +78,31 @@ namespace Sonarr.Http.Test.ErrorManagement
                 "Series.S01E01.1080p: Object reference not set to an instance of an object.\n" +
                 "Series.S01E02.1080p: Object reference not set to an instance of an object.");
             ExceptionVerification.ExpectedErrors(1);
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_log_each_failed_grab_at_debug_and_warn_once_naming_every_one()
+        {
+            var failures = new BulkFailures("grab");
+
+            failures.Try("Series.S01E01.1080p", () => throw new InvalidNzbException("Invalid NZB: No files [{0}]", "Series.S01E01.1080p.nzb"));
+            failures.Try("Series.S01E02.1080p", () => throw new InvalidNzbException("Invalid NZB: No files [{0}]", "Series.S01E02.1080p.nzb"));
+            failures.Try("Series.S01E03.1080p", () => throw new ReleaseDownloadException(new ReleaseInfo { Title = "Series.S01E03.1080p" }, "Downloading torrent failed"));
+            failures.Try("Series.S01E04.1080p", () => throw new ReleaseUnavailableException(new ReleaseInfo { Title = "Series.S01E04.1080p" }, "Downloading torrent failed"));
+
+            Assert.Throws<NzbDroneClientException>(failures.ThrowIfAny);
+
+            Logged().Should().Equal(
+                "Debug|Couldn't grab Series.S01E01.1080p",
+                "Debug|Couldn't grab Series.S01E02.1080p",
+                "Debug|Couldn't grab Series.S01E03.1080p",
+                "Debug|Couldn't grab Series.S01E04.1080p",
+                "Warn|Couldn't grab:\n" +
+                "Series.S01E01.1080p: Invalid NZB: No files [Series.S01E01.1080p.nzb]\n" +
+                "Series.S01E02.1080p: Invalid NZB: No files [Series.S01E02.1080p.nzb]\n" +
+                "Series.S01E03.1080p: Downloading torrent failed\n" +
+                "Series.S01E04.1080p: Getting release from indexer failed: Downloading torrent failed");
             ExceptionVerification.ExpectedWarns(1);
         }
 

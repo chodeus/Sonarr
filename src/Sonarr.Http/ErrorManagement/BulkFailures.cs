@@ -77,13 +77,10 @@ namespace Sonarr.Http.ErrorManagement
 
         private string Reason(string item, Exception exception)
         {
-            if (GrabFailure.Translate(exception, Logger) is { } grabFailure)
-            {
-                return grabFailure.Message;
-            }
+            var grabFailure = GrabFailure.Reason(exception);
 
             // One cause can fail every item: ThrowIfAny warns once, and an unexpected type logs its stack once
-            var expected = exception is ApiException or NzbDroneClientException or DownloadClientException or InvalidOperationException;
+            var expected = grabFailure != null || exception is ApiException or NzbDroneClientException or DownloadClientException or InvalidOperationException;
 
             if (expected || !_loggedErrors.Add(exception.GetType()))
             {
@@ -94,7 +91,7 @@ namespace Sonarr.Http.ErrorManagement
                 Logger.Error(exception, "Couldn't {0} {1}", _verb, item);
             }
 
-            return exception is ApiException { Content: string content } ? content : exception.Message;
+            return grabFailure ?? (exception is ApiException { Content: string content } ? content : exception.Message);
         }
     }
 }

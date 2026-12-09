@@ -7,44 +7,42 @@ using NzbDrone.Core.Exceptions;
 
 namespace Sonarr.Http.ErrorManagement
 {
-    // Shared by the release grab endpoints and SonarrErrorPipeline, which answers every other request
+    // Shared by the release grab endpoints, BulkFailures and SonarrErrorPipeline, which answers every other request
     public static class GrabFailure
     {
         public static NzbDroneClientException Translate(Exception exception, Logger logger)
         {
-            switch (exception)
+            var (reason, level) = Classify(exception);
+
+            if (reason == null)
             {
-                case ReleaseDownloadException releaseDownloadException:
-                    return Translate(releaseDownloadException, logger);
-                case InvalidNzbException:
-                    logger.Warn(exception, "Couldn't grab release: {0}", exception.Message);
-                    return Answer(exception.Message);
-                default:
-                    return null;
+                return null;
             }
+
+            // Only a warning carries the stack: the Info and Debug cases are routine or already logged
+            logger.Log(level, level == LogLevel.Warn ? exception : null, "Couldn't grab release: {0}", exception.Message);
+
+            // ErrorModel cleanses this message when the error pipeline answers with it
+            return new NzbDroneClientException(HttpStatusCode.Conflict, reason);
         }
 
-        public static NzbDroneClientException Translate(ReleaseDownloadException exception, Logger logger)
+        // For BulkFailures, which logs each item at Debug and warns once for all of them
+        public static string Reason(Exception exception)
         {
-            switch (exception)
-            {
-                case DownloadClientDuplicateReleaseException or ReleaseBlockedException:
-                    logger.Info("Couldn't grab release: {0}", exception.Message);
-                    return Answer(exception.Message);
-                case ReleaseUnavailableException or { InnerException: HttpException or WebException }:
-                    // TorrentClientBase and UsenetClientBase already logged this at Error
-                    logger.Debug("Couldn't grab release: {0}", exception.Message);
-                    return Answer($"Getting release from indexer failed: {exception.Message}");
-                default:
-                    logger.Warn(exception, "Couldn't grab release: {0}", exception.Message);
-                    return Answer(exception.Message);
-            }
+            return Classify(exception).Reason;
         }
 
-        // ErrorModel cleanses this message when the error pipeline answers with it
-        private static NzbDroneClientException Answer(string message)
+        private static (string Reason, LogLevel Level) Classify(Exception exception)
         {
-            return new NzbDroneClientException(HttpStatusCode.Conflict, message);
+            return exception switch
+            {
+                DownloadClientDuplicateReleaseException or ReleaseBlockedException => (exception.Message, LogLevel.Info),
+
+                // TorrentClientBase and UsenetClientBase already logged this at Error
+                ReleaseUnavailableException or ReleaseDownloadException { InnerException: HttpException or WebException } => ($"Getting release from indexer failed: {exception.Message}", LogLevel.Debug),
+                ReleaseDownloadException or InvalidNzbException => (exception.Message, LogLevel.Warn),
+                _ => (null, null)
+            };
         }
     }
 }

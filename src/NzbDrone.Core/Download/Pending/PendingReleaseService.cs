@@ -383,16 +383,19 @@ namespace NzbDrone.Core.Download.Pending
             var info = release.ParsedEpisodeInfo;
             var episodes = release.RemoteEpisode.Episodes;
 
+            // ParsingService looks up a release's numbers in its mapped season, which a scene alias can move; a multi-season pack maps each season
+            var seasons = info.IsMultiSeason ? info.SeasonNumbers : release.RemoteEpisode.MappedSeasonNumber is int mapped ? [mapped] : [];
+
             return info.SpecialAbsoluteEpisodeNumbers.Empty() &&
-                   (IsNumberedBy(info, episodes, e => e.SeasonNumber, e => e.EpisodeNumber, e => e.AbsoluteEpisodeNumber) ||
-                    IsNumberedBy(info, episodes, e => e.SceneSeasonNumber, e => e.SceneEpisodeNumber, e => e.SceneAbsoluteEpisodeNumber));
+                   (IsNumberedBy(info, seasons, episodes, e => e.SeasonNumber, e => e.EpisodeNumber, e => e.AbsoluteEpisodeNumber) ||
+                    IsNumberedBy(info, seasons, episodes, e => e.SceneSeasonNumber, e => e.SceneEpisodeNumber, e => e.SceneAbsoluteEpisodeNumber));
         }
 
         // One numbering for all its numbers: a mapping that skipped scene numbering can leave a number only a scene number carries
-        private static bool IsNumberedBy(ParsedEpisodeInfo info, List<Episode> episodes, Func<Episode, int?> season, Func<Episode, int?> episode, Func<Episode, int?> absolute)
+        private static bool IsNumberedBy(ParsedEpisodeInfo info, List<int> seasons, List<Episode> episodes, Func<Episode, int?> season, Func<Episode, int?> episode, Func<Episode, int?> absolute)
         {
-            return info.SeasonNumbers.All(s => episodes.Any(e => season(e) == s)) &&
-                   info.EpisodeNumbers.All(n => episodes.Any(e => season(e) is int s && info.SeasonNumbers.Contains(s) && episode(e) == n)) &&
+            return seasons.All(s => episodes.Any(e => season(e) == s)) &&
+                   info.EpisodeNumbers.All(n => episodes.Any(e => season(e) is int s && seasons.Contains(s) && episode(e) == n)) &&
                    info.AbsoluteEpisodeNumbers.All(n => episodes.Any(e => absolute(e) == n)) &&
                    (!info.IsDaily || episodes.Any(e => e.AirDate == info.AirDate));
         }

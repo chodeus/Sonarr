@@ -29,12 +29,14 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
         private Series _otherSeries;
         private HashSet<int> _unmappedEpisodes;
         private Dictionary<string, Episode[]> _mappedTo;
+        private Dictionary<string, int> _mappedSeason;
 
         [SetUp]
         public void Setup()
         {
             _unmappedEpisodes = new HashSet<int>();
             _mappedTo = new Dictionary<string, Episode[]>();
+            _mappedSeason = new Dictionary<string, int>();
             _series = new Series
             {
                 Id = 1,
@@ -61,6 +63,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
                   .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<Series>()))
                   .Returns((ParsedEpisodeInfo info, Series series) => new RemoteEpisode
                   {
+                      MappedSeasonNumber = _mappedSeason.TryGetValue(info.ReleaseTitle, out var season) ? season : info.SeasonNumbers.Cast<int?>().FirstOrDefault(),
                       Episodes = _mappedTo.TryGetValue(info.ReleaseTitle, out var mapped)
                           ? mapped.ToList()
                           : info.EpisodeNumbers.Where(e => !_unmappedEpisodes.Contains(e))
@@ -129,6 +132,28 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             GivenPending("Series.Other.720p.HDTV", other, Quality.HDTV720p);
 
             Subject.RemovePendingRelease(Pending("Series.Removed.1080p.HDTV"));
+
+            AllStoredModels.Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_keep_a_release_whose_number_maps_to_nothing_in_its_aliased_season_apart_from_one_mapped_to_the_same_episodes()
+        {
+            GivenAliasedPending("Series.S01E01E02.720p.HDTV", Episodes(1, 2), Quality.HDTV720p);
+            GivenAliasedPending("Series.S01E01.1080p.HDTV", Episodes(1), Quality.HDTV1080p);
+
+            Subject.RemovePendingRelease(Pending("Series.S01E01.1080p.HDTV"));
+
+            AllStoredModels.Select(p => p.Title).Should().Equal("Series.S01E01E02.720p.HDTV");
+        }
+
+        [Test]
+        public void should_remove_with_a_release_mapped_through_a_season_alias_one_numbered_by_the_same_episodes()
+        {
+            GivenAliasedPending("Series.S01E01.1080p.HDTV", Episodes(1), Quality.HDTV1080p);
+            GivenPending("Series.S01E01E02.720p.HDTV", Episodes(1, 2), Quality.HDTV720p);
+
+            Subject.RemovePendingRelease(Pending("Series.S01E01.1080p.HDTV"));
 
             AllStoredModels.Should().BeEmpty();
         }
@@ -344,8 +369,8 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             yield return new TestCaseData(SeriesTypes.Standard, new ParsedEpisodeInfo { SeasonNumbers = [1], FullSeason = true }, new ParsedEpisodeInfo { SeasonNumbers = [2], FullSeason = true }).SetArgDisplayNames("season pack");
         }
 
-        // A scene episode number is in scene season 1
-        private static Episode MappedEpisode(int episodeNumber, int? absolute = null, int? sceneEpisode = null, int? sceneAbsolute = null, string airDate = null, int seasonNumber = 1)
+        // A scene episode number is in scene season 1 unless another is given
+        private static Episode MappedEpisode(int episodeNumber, int? absolute = null, int? sceneEpisode = null, int? sceneAbsolute = null, string airDate = null, int seasonNumber = 1, int sceneSeason = 1)
         {
             return new Episode
             {
@@ -353,7 +378,7 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
                 SeasonNumber = seasonNumber,
                 EpisodeNumber = episodeNumber,
                 AbsoluteEpisodeNumber = absolute ?? episodeNumber,
-                SceneSeasonNumber = sceneEpisode.HasValue ? 1 : null,
+                SceneSeasonNumber = sceneEpisode.HasValue ? sceneSeason : null,
                 SceneEpisodeNumber = sceneEpisode,
                 SceneAbsoluteEpisodeNumber = sceneAbsolute,
                 AirDate = airDate
@@ -412,6 +437,14 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             _mappedTo["Series.S01E01E02.720p.HDTV"] = [MappedEpisode(1, sceneEpisode: 1), MappedEpisode(2, sceneEpisode: 1), MappedEpisode(2, sceneEpisode: 1)];
             GivenPending("Series.S01E01E02.720p.HDTV", Episodes(1, 2), Quality.HDTV720p);
             GivenPending("Series.S01E01E02.1080p.HDTV", Episodes(1, 2), Quality.HDTV1080p);
+        }
+
+        // A scene season alias looks up season 1 numbers in scene season 2, whose episode 1 is episodes 1 and 2 and whose episode 2 is none
+        private void GivenAliasedPending(string title, ParsedEpisodeInfo episodes, Quality quality)
+        {
+            _mappedSeason[title] = 2;
+            _mappedTo[title] = [MappedEpisode(1, sceneEpisode: 1, sceneSeason: 2), MappedEpisode(2, sceneEpisode: 1, sceneSeason: 2)];
+            GivenPending(title, episodes, quality);
         }
 
         private int StoredId(string title)
