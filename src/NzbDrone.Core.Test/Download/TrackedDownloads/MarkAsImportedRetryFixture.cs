@@ -58,7 +58,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
                 DownloadId = "HASH1",
                 Title = Title,
                 Status = DownloadItemStatus.Completed,
-                DownloadClientInfo = new DownloadClientItemClientInfo { Id = 1, Name = "Seedbox qBit", Protocol = DownloadProtocol.Torrent }
+                DownloadClientInfo = new DownloadClientItemClientInfo { Id = 1, Name = "Seedbox qBit", Protocol = DownloadProtocol.Torrent, HasPostImportCategory = true }
             };
 
             _client = GivenClient(1, "Seedbox qBit", () => _online
@@ -267,7 +267,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
         }
 
         [Test]
-        public void should_not_retry_a_download_from_two_refreshes_at_once()
+        public void should_not_retry_a_download_from_two_refreshes_at_once_when_the_first_retry_works()
         {
             Task otherRefresh = null;
             var calls = 0;
@@ -294,6 +294,85 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             otherRefresh.Wait(5000).Should().BeTrue();
 
             VerifyMarked(2);
+        }
+
+        [Test]
+        public void should_not_retry_a_download_from_two_refreshes_at_once_when_the_first_retry_fails()
+        {
+            Task otherRefresh = null;
+            var calls = 0;
+            _client.Setup(c => c.MarkItemAsImported(It.IsAny<DownloadClientItem>()))
+                   .Callback(() =>
+                   {
+                       var call = ++calls;
+
+                       if (call == 2)
+                       {
+                           otherRefresh = Task.Run(Refresh);
+                           otherRefresh.Wait(500);
+                       }
+
+                       throw new DownloadClientException("qBittorrent refused to set category \"tv-imported\"");
+                   });
+
+            Refresh();
+            Import();
+            Refresh();
+            otherRefresh.Wait(5000).Should().BeTrue();
+
+            VerifyMarked(2);
+            Logged("Warn").Last().Should().Be("Warn|Couldn't mark Series.Title.S01E01.720p.HDTV-Sonarr as imported in Seedbox qBit (retry 1 of 5)");
+        }
+
+        [Test]
+        public void should_not_say_set_it_by_hand_when_an_import_marks_it_during_the_last_retry()
+        {
+            var calls = 0;
+            _client.Setup(c => c.MarkItemAsImported(It.IsAny<DownloadClientItem>()))
+                   .Callback(() =>
+                   {
+                       var call = ++calls;
+
+                       if (call == 6)
+                       {
+                           Import();
+                       }
+
+                       if (call <= 6)
+                       {
+                           throw new DownloadClientException("qBittorrent refused to set category \"tv-imported\"");
+                       }
+                   });
+
+            Refresh();
+            Import();
+
+            for (var i = 0; i < 5; i++)
+            {
+                Refresh();
+            }
+
+            VerifyMarked(7);
+            Logged("Warn").Should().HaveCount(5);
+            Logged("Error").Should().BeEmpty();
+
+            Refresh();
+
+            VerifyMarked(7);
+        }
+
+        [Test]
+        public void should_forget_a_download_once_its_client_has_no_post_import_category()
+        {
+            _markFailures = int.MaxValue;
+            Refresh();
+            Import();
+
+            _item.DownloadClientInfo.HasPostImportCategory = false;
+            Refresh();
+
+            VerifyMarked(1);
+            Logged("Info").Should().Equal("Info|Stopped trying to mark Series.Title.S01E01.720p.HDTV-Sonarr as imported in Seedbox qBit: the client has no post-import category or tags now");
         }
 
         [Test]

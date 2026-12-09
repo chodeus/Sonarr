@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using NLog;
 using NzbDrone.Core.Download.TrackedDownloads;
 
@@ -54,12 +55,22 @@ namespace NzbDrone.Core.Download
         {
             var clientId = downloadClient.Definition.Id;
 
-            lock (_retryLock)
+            // Another refresh is retrying: leave these retries to the next refresh rather than spend two at once.
+            if (!Monitor.TryEnter(_retryLock))
+            {
+                return;
+            }
+
+            try
             {
                 foreach (var failedMark in _failedMarks.Where(f => f.Value.DownloadClientId == clientId).ToList())
                 {
                     RetryOrForget(downloadClient, failedMark);
                 }
+            }
+            finally
+            {
+                Monitor.Exit(_retryLock);
             }
         }
 
@@ -67,17 +78,31 @@ namespace NzbDrone.Core.Download
         {
             var trackedDownload = _trackedDownloadService.Find(failedMark.Key);
 
-            if (trackedDownload is not { State: TrackedDownloadState.Imported })
+            if (trackedDownload == null)
             {
-                _failedMarks.TryRemove(failedMark);
-                _logger.Info("Stopped trying to mark {0} as imported in {1}: {2}",
-                    failedMark.Value.Title,
-                    downloadClient.Definition.Name,
-                    trackedDownload == null ? "the client no longer lists it" : "Sonarr no longer counts it as imported");
+                Forget(downloadClient, failedMark, "the client no longer lists it");
+                return;
+            }
+
+            if (trackedDownload.State != TrackedDownloadState.Imported)
+            {
+                Forget(downloadClient, failedMark, "Sonarr no longer counts it as imported");
+                return;
+            }
+
+            if (!trackedDownload.DownloadItem.DownloadClientInfo.HasPostImportCategory)
+            {
+                Forget(downloadClient, failedMark, "the client has no post-import category or tags now");
                 return;
             }
 
             Retry(downloadClient, trackedDownload.DownloadItem, failedMark);
+        }
+
+        private void Forget(IDownloadClient downloadClient, KeyValuePair<string, FailedMark> failedMark, string reason)
+        {
+            _failedMarks.TryRemove(failedMark);
+            _logger.Info("Stopped trying to mark {0} as imported in {1}: {2}", failedMark.Value.Title, downloadClient.Definition.Name, reason);
         }
 
         private void Retry(IDownloadClient downloadClient, DownloadClientItem item, KeyValuePair<string, FailedMark> failedMark)
@@ -92,15 +117,24 @@ namespace NzbDrone.Core.Download
             }
             catch (Exception e)
             {
-                if (retry < MaxRetries)
+                var giveUp = retry >= MaxRetries;
+                var stillOurs = giveUp
+                    ? _failedMarks.TryRemove(failedMark)
+                    : _failedMarks.TryUpdate(failedMark.Key, new FailedMark(failedMark.Value.DownloadClientId, failedMark.Value.Title, retry), failedMark.Value);
+
+                // An import during this call removed or replaced the entry, and logged its own outcome.
+                if (!stillOurs)
                 {
-                    _failedMarks.TryUpdate(failedMark.Key, new FailedMark(failedMark.Value.DownloadClientId, failedMark.Value.Title, retry), failedMark.Value);
-                    _logger.Warn(e, "Couldn't mark {0} as imported in {1} (retry {2} of {3})", item.Title, downloadClient.Definition.Name, retry, MaxRetries);
                     return;
                 }
 
-                _failedMarks.TryRemove(failedMark);
-                _logger.Error(e, "Couldn't mark {0} as imported in {1} after {2} retries. Set its post-import category or tags in {1} by hand.", item.Title, downloadClient.Definition.Name, MaxRetries);
+                if (giveUp)
+                {
+                    _logger.Error(e, "Couldn't mark {0} as imported in {1} after {2} retries. Set its post-import category or tags in {1} by hand.", item.Title, downloadClient.Definition.Name, MaxRetries);
+                    return;
+                }
+
+                _logger.Warn(e, "Couldn't mark {0} as imported in {1} (retry {2} of {3})", item.Title, downloadClient.Definition.Name, retry, MaxRetries);
             }
         }
 
