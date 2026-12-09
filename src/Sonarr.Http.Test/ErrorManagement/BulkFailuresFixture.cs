@@ -21,9 +21,6 @@ namespace Sonarr.Http.Test.ErrorManagement
         [SetUp]
         public void CaptureLogs()
         {
-            // The first test of a run loses ExceptionVerification: NzbDroneLogger's static ctor replaces the config LoggingTest set
-            InitLogging();
-
             _logs = new MemoryTarget { Layout = "${level}|${message}" };
             LogManager.Configuration.AddRuleForAllLevels(_logs);
             LogManager.ReconfigExistingLoggers();

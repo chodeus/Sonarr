@@ -20,12 +20,13 @@ using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Queue;
 using NzbDrone.SignalR;
+using NzbDrone.Test.Common;
 using Sonarr.Api.V5.Queue;
 
 namespace NzbDrone.Api.Test.v5.Queue
 {
     [TestFixture]
-    public class QueueBulkActionFixture
+    public class QueueBulkActionFixture : TestBase
     {
         private Mock<IPendingReleaseService> _pendingReleaseService;
         private Mock<IDownloadService> _downloadService;
@@ -71,6 +72,7 @@ namespace NzbDrone.Api.Test.v5.Queue
             _downloadService.Verify(s => s.DownloadReport(releases[2].RemoteEpisode, null), Times.Once());
             status.Should().Be(HttpStatusCode.Conflict);
             message.Should().Be("Couldn't grab:\nSeries.S01E02.1080p: Getting release from indexer failed: Indexer answered 404");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]
@@ -84,6 +86,7 @@ namespace NzbDrone.Api.Test.v5.Queue
             _downloadService.Verify(s => s.DownloadReport(releases[1].RemoteEpisode, null), Times.Once());
             status.Should().Be(HttpStatusCode.Conflict);
             message.Should().Be("Couldn't grab:\nQueue item 99: not a pending release");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]
@@ -102,6 +105,7 @@ namespace NzbDrone.Api.Test.v5.Queue
             _trackedDownloadService.Verify(s => s.StopTracking(It.Is<List<string>>(ids => ids.SequenceEqual(new[] { "hash-11", "hash-13" }))), Times.Once());
             status.Should().Be(HttpStatusCode.Conflict);
             message.Should().Be("Couldn't remove:\nSeries.S01E02.1080p: Failed to remove torrent from qBittorrent");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]
@@ -115,6 +119,7 @@ namespace NzbDrone.Api.Test.v5.Queue
             _trackedDownloadService.Verify(s => s.StopTracking(It.Is<List<string>>(ids => ids.Count == 0)), Times.Once());
             status.Should().Be(HttpStatusCode.Conflict);
             message.Should().Be("Couldn't remove:\nQueue item 99: not in the queue\nSeries.S01E01.1080p: Download client qBittorrent is disabled, deleted or has invalid settings");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]
@@ -131,6 +136,7 @@ namespace NzbDrone.Api.Test.v5.Queue
             _trackedDownloadService.Verify(s => s.StopTracking(It.Is<List<string>>(ids => ids.SequenceEqual(new[] { "hash-11" }))), Times.Once());
             status.Should().Be(HttpStatusCode.Conflict);
             message.Should().Be("Couldn't remove:\nSeries.S01E02.1080p: Can't blocklist a download Sonarr has no record of grabbing");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         private static async Task<(HttpStatusCode Status, string Message)> Answer(Func<Task> request)

@@ -12,10 +12,10 @@ namespace Sonarr.Api.V3.Queue
             return pendingReleaseService.GetPendingQueueObsolete().Concat(pendingReleaseService.GetPendingQueue()).ToList();
         }
 
-        // The rows of one release are rebuilt as new objects when the pending releases reload
-        public static (string Guid, string Title) ReleaseKey(this NzbDrone.Core.Queue.Queue pendingRelease)
+        // The rows of one release are rebuilt as new objects when the pending releases reload; two indexers can share a guid
+        public static (int IndexerId, string Guid, string Title) ReleaseKey(this NzbDrone.Core.Queue.Queue pendingRelease)
         {
-            return (pendingRelease.RemoteEpisode.Release.Guid, pendingRelease.Title);
+            return (pendingRelease.RemoteEpisode.Release.IndexerId, pendingRelease.RemoteEpisode.Release.Guid, pendingRelease.Title);
         }
     }
 }

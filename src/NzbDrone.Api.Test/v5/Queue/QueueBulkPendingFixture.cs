@@ -27,13 +27,14 @@ using NzbDrone.Core.Qualities;
 using NzbDrone.Core.Queue;
 using NzbDrone.Core.Tv;
 using NzbDrone.SignalR;
+using NzbDrone.Test.Common;
 using Sonarr.Api.V5.Queue;
 
 namespace NzbDrone.Api.Test.v5.Queue
 {
     // The real PendingReleaseService behind the queue controllers; its table, series lookup, parser and settings are stubbed
     [TestFixture]
-    public class QueueBulkPendingFixture
+    public class QueueBulkPendingFixture : TestBase
     {
         private List<PendingRelease> _table;
         private Mock<IDownloadService> _downloadService;
@@ -137,6 +138,7 @@ namespace NzbDrone.Api.Test.v5.Queue
             _downloadService.Verify(s => s.DownloadReport(It.Is<RemoteEpisode>(r => r.Release.Title == "Series.S01E02.1080p.HDTV"), null), Times.Never());
             status.Should().Be(HttpStatusCode.Conflict);
             message.Should().Be("Couldn't grab:\nSeries.S01E02.1080p.HDTV: no longer pending");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         private void GivenPending(int id, string title, int episodeNumber, Quality quality)

@@ -18,12 +18,13 @@ using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Qualities;
 using NzbDrone.Core.Queue;
 using NzbDrone.SignalR;
+using NzbDrone.Test.Common;
 using Sonarr.Api.V3.Queue;
 
 namespace NzbDrone.Api.Test.v3.Queue
 {
     [TestFixture]
-    public class QueueBulkActionFixture
+    public class QueueBulkActionFixture : TestBase
     {
         private Mock<IPendingReleaseService> _pendingReleaseService;
         private Mock<IDownloadService> _downloadService;
@@ -92,6 +93,7 @@ namespace NzbDrone.Api.Test.v3.Queue
             _downloadService.Verify(s => s.DownloadReport(It.Is<RemoteEpisode>(r => r.Release.Title == "Series.S01E01E02.1080p"), null), Times.Once());
             status.Should().Be(HttpStatusCode.Conflict);
             message.Should().Be("Couldn't grab:\nQueue item 999: not a pending release\nSeries.S01E03.1080p: All 'Torrent' download clients failed: qBittorrent: Connection refused");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]
@@ -110,6 +112,7 @@ namespace NzbDrone.Api.Test.v3.Queue
             _trackedDownloadService.Verify(s => s.StopTracking(It.Is<List<string>>(ids => ids.SequenceEqual(new[] { "hash-12" }))), Times.Once());
             status.Should().Be(HttpStatusCode.Conflict);
             message.Should().Be("Couldn't remove:\nQueue item 999: not in the queue\nSeries.S02E01.1080p: Failed to remove torrent from qBittorrent");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]
@@ -128,6 +131,7 @@ namespace NzbDrone.Api.Test.v3.Queue
             _downloadService.Verify(s => s.DownloadReport(_otherRelease, null), Times.Never());
             status.Should().Be(HttpStatusCode.Conflict);
             message.Should().Be("Couldn't grab:\nSeries.S01E03.1080p: no longer pending");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]
@@ -164,6 +168,21 @@ namespace NzbDrone.Api.Test.v3.Queue
             _trackedDownloadService.Verify(s => s.StopTracking(It.Is<List<string>>(ids => ids.SequenceEqual(new[] { "hash-11" }))), Times.Once());
             status.Should().Be(HttpStatusCode.Conflict);
             message.Should().Be("Couldn't remove:\nSeries.S01E02.1080p: Can't blocklist a download Sonarr has no record of grabbing");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public async Task should_grab_both_releases_when_two_indexers_give_one_guid_and_title()
+        {
+            var first = Release("Series.S01E04.1080p", indexerId: 1);
+            var second = Release("Series.S01E04.1080p", indexerId: 2);
+            _queue.Add(Pending(301, first));
+            _queue.Add(Pending(401, second));
+
+            await GrabController().Grab(new QueueBulkResource { Ids = [301, 401] });
+
+            _downloadService.Verify(s => s.DownloadReport(first, null), Times.Once());
+            _downloadService.Verify(s => s.DownloadReport(second, null), Times.Once());
         }
 
         private void GivenGrabbed(TrackedDownload download)
@@ -172,9 +191,9 @@ namespace NzbDrone.Api.Test.v3.Queue
                            .Returns(new List<EpisodeHistory> { new EpisodeHistory { DownloadId = download.DownloadItem.DownloadId, SourceTitle = download.DownloadItem.Title } });
         }
 
-        private static RemoteEpisode Release(string title)
+        private static RemoteEpisode Release(string title, int indexerId = 1)
         {
-            return new RemoteEpisode { Release = new ReleaseInfo { Guid = $"guid-{title}", Title = title } };
+            return new RemoteEpisode { Release = new ReleaseInfo { Guid = $"guid-{title}", Title = title, IndexerId = indexerId } };
         }
 
         private static NzbDrone.Core.Queue.Queue Pending(int id, RemoteEpisode remoteEpisode)
