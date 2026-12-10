@@ -1,8 +1,11 @@
+using System;
 using System.Linq;
 using NLog;
+using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.Download.TrackedDownloads;
+using NzbDrone.Core.Parser;
 using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Qualities;
 using NzbDrone.Core.Queue;
@@ -36,6 +39,13 @@ namespace NzbDrone.Core.DecisionEngine.Specifications
         public DownloadSpecDecision IsSatisfiedBy(RemoteEpisode subject, ReleaseDecisionInformation information)
         {
             var queue = _queueService.GetQueue();
+            var sameRelease = queue.FirstOrDefault(q => q.TrackedDownloadState != TrackedDownloadState.FailedPending && IsSameRelease(subject, q));
+
+            if (sameRelease != null)
+            {
+                return DownloadSpecDecision.Reject(DownloadRejectionReason.QueueSameRelease, "Same release is already in queue: {0}", sameRelease.Title);
+            }
+
             var matchingEpisode = queue.Where(q => q.RemoteEpisode?.Series != null &&
                                                    q.RemoteEpisode.Series.Id == subject.Series.Id &&
                                                    q.RemoteEpisode.Episodes.Select(e => e.Id).Intersect(subject.Episodes.Select(e => e.Id)).Any())
@@ -110,6 +120,26 @@ namespace NzbDrone.Core.DecisionEngine.Specifications
             }
 
             return DownloadSpecDecision.Accept();
+        }
+
+        // A title match skips the episode check: the queue maps episodes from the client name, which can differ from the grabbed title's
+        private static bool IsSameRelease(RemoteEpisode subject, Queue.Queue queueItem)
+        {
+            return IsSameTorrent(subject.Release, queueItem) ||
+                   (queueItem.RemoteEpisode?.Series?.Id == subject.Series.Id && IsSameTitle(subject.Release, queueItem));
+        }
+
+        private static bool IsSameTorrent(ReleaseInfo release, Queue.Queue queueItem)
+        {
+            return release is TorrentInfo torrentInfo &&
+                   torrentInfo.InfoHash.IsNotNullOrWhiteSpace() &&
+                   torrentInfo.InfoHash.Equals(queueItem.DownloadId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsSameTitle(ReleaseInfo release, Queue.Queue queueItem)
+        {
+            return release != null &&
+                   (release.Title.IsSameReleaseTitle(queueItem.Title) || release.Title.IsSameReleaseTitle(queueItem.GrabbedTitle));
         }
     }
 }

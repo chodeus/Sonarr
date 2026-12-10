@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
+using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.History;
 using NzbDrone.Core.Download.TrackedDownloads;
@@ -21,6 +23,18 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
     [TestFixture]
     public class TrackedDownloadServiceFixture : CoreTest<TrackedDownloadService>
     {
+        [SetUp]
+        public void Setup()
+        {
+            Mocker.GetMock<ISeriesService>()
+                  .Setup(s => s.GetSeries(It.IsAny<int>()))
+                  .Returns<int>(id => new Series { Id = id });
+
+            Mocker.GetMock<IEpisodeService>()
+                  .Setup(s => s.GetEpisodeBySeries(It.IsAny<int>()))
+                  .Returns(new List<Episode> { new Episode { Id = 4 } });
+        }
+
         private void GivenDownloadHistory()
         {
             Mocker.GetMock<IHistoryService>()
@@ -157,6 +171,63 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             trackedDownload.RemoteEpisode.Should().NotBeNull();
             trackedDownload.RemoteEpisode.Release.Should().NotBeNull();
             trackedDownload.RemoteEpisode.Release.Indexer.Should().Be("MyIndexer (Prowlarr)");
+        }
+
+        [Test]
+        public void should_keep_the_grab_event_without_taking_its_title_for_the_release()
+        {
+            var episodeHistory = new EpisodeHistory()
+            {
+                DownloadId = "35238",
+                SourceTitle = "TV Series S01 1080p AMZN WEB-DL DDPA5.1 H.264-RlsGroup",
+                SeriesId = 5,
+                EpisodeId = 4,
+                EventType = EpisodeHistoryEventType.Grabbed,
+            };
+
+            Mocker.GetMock<IHistoryService>()
+                .Setup(s => s.FindByDownloadId(It.Is<string>(sr => sr == "35238")))
+                .Returns([episodeHistory]);
+
+            var remoteEpisode = new RemoteEpisode
+            {
+                Series = new Series() { Id = 5 },
+                Episodes = [new Episode { Id = 4 }],
+                ParsedEpisodeInfo = new ParsedEpisodeInfo()
+                {
+                    SeriesTitle = "TV Series",
+                    SeasonNumbers = [1],
+                    ReleaseTitle = "TV.Series.S01.1080p.WEB-DL.DDP5.1.H.264-RlsGroup"
+                },
+                MappedSeasonNumber = 1
+            };
+
+            Mocker.GetMock<IParsingService>()
+                .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                .Returns(remoteEpisode);
+
+            var client = new DownloadClientDefinition()
+            {
+                Id = 1,
+                Protocol = DownloadProtocol.Torrent
+            };
+
+            var item = new DownloadClientItem()
+            {
+                Title = "TV.Series.S01.1080p.WEB-DL.DDP5.1.H.264-RlsGroup",
+                DownloadId = "35238",
+                DownloadClientInfo = new DownloadClientItemClientInfo
+                {
+                    Protocol = client.Protocol,
+                    Id = client.Id,
+                    Name = client.Name
+                }
+            };
+
+            var trackedDownload = Subject.TrackDownload(client, item);
+
+            trackedDownload.GrabbedEvent.Should().BeSameAs(episodeHistory);
+            trackedDownload.RemoteEpisode.Release.Title.Should().Be("TV.Series.S01.1080p.WEB-DL.DDP5.1.H.264-RlsGroup");
         }
 
         [Test]
@@ -539,6 +610,108 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             Subject.Find("present").Should().NotBeNull();
             Subject.Find("missing").Should().BeNull();
             Subject.Find("other").Should().NotBeNull();
+        }
+
+        [Test]
+        public void should_keep_the_grab_history_mapping_when_the_series_is_edited()
+        {
+            var series = new Series { Id = 5 };
+
+            GivenDownloadMappedByGrabHistory(series);
+
+            Subject.Handle(new SeriesEditedEvent(series, series));
+
+            var remoteEpisode = Subject.Find("35238").RemoteEpisode;
+
+            remoteEpisode.Series.Id.Should().Be(5);
+            remoteEpisode.Episodes.Select(e => e.Id).Should().Equal(4);
+        }
+
+        [Test]
+        public void should_not_throw_when_a_deleted_series_still_has_grab_history()
+        {
+            var series = new Series { Id = 5 };
+
+            GivenDownloadMappedByGrabHistory(series);
+
+            Mocker.GetMock<ISeriesService>()
+                  .Setup(s => s.GetSeries(5))
+                  .Throws(new ModelNotFoundException(typeof(Series), 5));
+
+            Subject.Handle(new SeriesDeletedEvent([series], false, false));
+
+            Subject.Find("35238").RemoteEpisode.Series.Should().BeNull();
+        }
+
+        [Test]
+        public void should_keep_the_previous_mapping_when_remapping_fails()
+        {
+            var series = new Series { Id = 5 };
+
+            GivenDownloadMappedByGrabHistory(series);
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Throws(new InvalidOperationException("database is locked"));
+
+            Subject.Handle(new SeriesEditedEvent(series, series));
+
+            Subject.Find("35238").RemoteEpisode.Series.Should().BeSameAs(series);
+        }
+
+        [Test]
+        public void should_keep_the_previous_mapping_when_the_download_history_lookup_fails()
+        {
+            var series = new Series { Id = 5 };
+
+            GivenDownloadMappedByGrabHistory(series);
+
+            Mocker.GetMock<IDownloadHistoryService>()
+                  .Setup(s => s.GetLatestDownloadHistoryItem("35238"))
+                  .Throws(new InvalidOperationException("database is locked"));
+
+            Subject.Handle(new SeriesEditedEvent(series, series));
+
+            Subject.Find("35238").RemoteEpisode.Series.Should().BeSameAs(series);
+        }
+
+        private void GivenDownloadMappedByGrabHistory(Series series)
+        {
+            GivenDownloadHistory();
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Returns(() => new RemoteEpisode { ParsedEpisodeInfo = new ParsedEpisodeInfo { SeriesTitle = "TV Series", SeasonNumbers = [1] } });
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), 5, It.IsAny<IEnumerable<int>>()))
+                  .Returns(() => new RemoteEpisode
+                  {
+                      Series = series,
+                      Episodes = [new Episode { Id = 4 }],
+                      ParsedEpisodeInfo = new ParsedEpisodeInfo { SeriesTitle = "TV Series", SeasonNumbers = [1] }
+                  });
+
+            var client = new DownloadClientDefinition
+            {
+                Id = 1,
+                Protocol = DownloadProtocol.Torrent
+            };
+
+            var item = new DownloadClientItem
+            {
+                Title = "TV.Series.S01.1080p.WEB-DL-GROUP",
+                DownloadId = "35238",
+                DownloadClientInfo = new DownloadClientItemClientInfo
+                {
+                    Protocol = client.Protocol,
+                    Id = client.Id
+                }
+            };
+
+            Subject.TrackDownload(client, item);
+
+            Subject.Find("35238").RemoteEpisode.Series.Should().BeSameAs(series);
         }
 
         private void GivenTrackedDownload(int downloadClientId, string downloadId)
