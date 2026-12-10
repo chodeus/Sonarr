@@ -13,6 +13,7 @@ import React, { useMemo } from 'react';
 import { Doughnut } from 'react-chartjs-2';
 import { useUiSettingsValues } from 'Settings/UI/useUiSettings';
 import useChartColors from 'Statistics/useChartColors';
+import formatPercent from 'Utilities/Number/formatPercent';
 import ChartContainer from './ChartContainer';
 import createSlicePattern from './createSlicePattern';
 
@@ -133,11 +134,11 @@ function DoughnutChart({ title, items }: DoughnutChartProps) {
                     : acc,
                 0
               );
-              const percentage = total
-                ? Math.round((context.parsed / total) * 100)
-                : 0;
 
-              return ` ${context.parsed.toLocaleString()} (${percentage}%)`;
+              return ` ${context.parsed.toLocaleString()} (${formatPercent(
+                context.parsed,
+                total
+              )})`;
             },
           },
         },
