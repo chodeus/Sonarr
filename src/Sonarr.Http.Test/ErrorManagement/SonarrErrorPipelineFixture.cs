@@ -6,6 +6,7 @@ using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
 using FluentAssertions;
+using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using NLog;
@@ -13,9 +14,11 @@ using NLog.Targets;
 using NUnit.Framework;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.Clients;
+using NzbDrone.Core.Download.Clients.QBittorrent;
 using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.Parser.Model;
+using NzbDrone.Core.Validation;
 using NzbDrone.Test.Common;
 using Sonarr.Http.ErrorManagement;
 
@@ -26,9 +29,16 @@ namespace Sonarr.Http.Test.ErrorManagement
     {
         private const string QueueGrabPath = "/api/v5/queue/grab/1";
         private const string ReleaseGrabPath = "/api/v5/release";
+        private const string ApiKey = "0123456789abcdef0123456789abcdef";
 
         private readonly ReleaseInfo _release = new() { Title = "Show.Name.S01E05.1080p.WEB-DL-Group" };
         private MemoryTarget _logs;
+
+        private class IndexerUrl
+        {
+            public string BaseUrl { get; set; }
+            public int Priority { get; set; }
+        }
 
         [SetUp]
         public void CaptureLogs()
@@ -56,6 +66,13 @@ namespace Sonarr.Http.Test.ErrorManagement
 
         private static async Task<(HttpStatusCode Status, string Message, string Description)> HandleWithDescription(Exception exception, string path = QueueGrabPath)
         {
+            var (status, body) = await Answer(exception, path);
+
+            return (status, body.GetProperty("message").GetString(), body.GetProperty("description").GetString());
+        }
+
+        private static async Task<(HttpStatusCode Status, JsonElement Body)> Answer(Exception exception, string path = QueueGrabPath)
+        {
             var context = new DefaultHttpContext();
             context.Request.Method = "POST";
             context.Request.Path = path;
@@ -67,7 +84,14 @@ namespace Sonarr.Http.Test.ErrorManagement
             context.Response.Body.Position = 0;
             using var body = await JsonDocument.ParseAsync(context.Response.Body);
 
-            return ((HttpStatusCode)context.Response.StatusCode, body.RootElement.GetProperty("message").GetString(), body.RootElement.GetProperty("description").GetString());
+            return ((HttpStatusCode)context.Response.StatusCode, body.RootElement.Clone());
+        }
+
+        private static NzbDrone.Common.Http.HttpException Refused(string url, HttpStatusCode status)
+        {
+            var request = new NzbDrone.Common.Http.HttpRequest(url);
+
+            return new NzbDrone.Common.Http.HttpException(request, new NzbDrone.Common.Http.HttpResponse(request, new NzbDrone.Common.Http.HttpHeader(), "", status));
         }
 
         [Test]
@@ -237,6 +261,93 @@ namespace Sonarr.Http.Test.ErrorManagement
 
             result.Should().Be((HttpStatusCode.Conflict, "Release previously added to blocklist"));
             Logged().Should().Equal("Info|Couldn't grab release: Release previously added to blocklist");
+        }
+
+        [Test]
+        public async Task should_remove_a_key_from_the_answer_to_any_other_exception()
+        {
+            var result = await HandleWithDescription(new Exception($"Indexer answered nothing for https://indexer.example/api?t=caps&apikey={ApiKey}"));
+
+            result.Status.Should().Be(HttpStatusCode.InternalServerError);
+            result.Message.Should().Be("Indexer answered nothing for https://indexer.example/api?t=caps&apikey=(removed)");
+            result.Description.Should().StartWith("System.Exception: Indexer answered nothing for https://indexer.example/api?t=caps&apikey=(removed)").And.NotContain(ApiKey);
+            ExceptionVerification.ExpectedFatals(1);
+        }
+
+        [Test]
+        public async Task should_remove_a_key_from_an_api_error_answer()
+        {
+            var (status, body) = await Answer(new Sonarr.Http.REST.BadRequestException($"Indexer refused https://indexer.example/api?t=search&apikey={ApiKey}"));
+
+            status.Should().Be(HttpStatusCode.BadRequest);
+            body.GetProperty("message").GetString().Should().Be("BadRequest: Indexer refused https://indexer.example/api?t=search&apikey=(removed)");
+            body.GetProperty("content").GetString().Should().Be("Indexer refused https://indexer.example/api?t=search&apikey=(removed)");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public async Task should_remove_a_key_from_an_indexer_test_answer()
+        {
+            var refused = Refused($"https://indexer.example/api?t=caps&apikey={ApiKey}", HttpStatusCode.Unauthorized);
+            var failure = new NzbDroneValidationFailure(string.Empty, $"Unable to connect to indexer, invalid credentials. {refused.Message}.");
+
+            var (status, body) = await Answer(new ValidationException(new List<NzbDroneValidationFailure> { failure }));
+
+            status.Should().Be(HttpStatusCode.BadRequest);
+            body[0].GetProperty("errorMessage").GetString().Should().Be("Unable to connect to indexer, invalid credentials. HTTP request failed: [401:Unauthorized] [GET] at [https://indexer.example/api?t=caps&apikey=(removed)");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public async Task should_remove_a_key_from_a_download_client_test_answer_and_keep_its_other_fields()
+        {
+            var refused = Refused($"http://sabnzbd:8080/api?mode=version&apikey={ApiKey}&output=json", HttpStatusCode.Forbidden);
+            var failure = new NzbDroneValidationFailure("Host", "Unable to connect to SABnzbd") { DetailedDescription = refused.Message, InfoLink = "https://wiki.servarr.com/sonarr/settings#download-clients", IsWarning = true };
+
+            var (status, body) = await Answer(new ValidationException(new List<NzbDroneValidationFailure> { failure }));
+
+            status.Should().Be(HttpStatusCode.BadRequest);
+            body[0].GetProperty("propertyName").GetString().Should().Be("Host");
+            body[0].GetProperty("errorMessage").GetString().Should().Be("Unable to connect to SABnzbd");
+            body[0].GetProperty("detailedDescription").GetString().Should().Be("HTTP request failed: [403:Forbidden] [GET] at [http://sabnzbd:8080/api?mode=version&apikey=(removed)&output=json]");
+            body[0].GetProperty("infoLink").GetString().Should().Be("https://wiki.servarr.com/sonarr/settings#download-clients");
+            body[0].GetProperty("isWarning").GetBoolean().Should().BeTrue();
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public async Task should_leave_out_a_refused_text_value_and_keep_one_that_is_not_text()
+        {
+            var validator = new InlineValidator<IndexerUrl>();
+            validator.RuleFor(c => c.BaseUrl).ValidRootUrl();
+            validator.RuleFor(c => c.Priority).InclusiveBetween(1, 50);
+            var failures = (await validator.ValidateAsync(new IndexerUrl { BaseUrl = $"indexer.example/api?apikey={ApiKey}", Priority = 51 })).Errors;
+
+            var (status, body) = await Answer(new ValidationException(failures));
+
+            status.Should().Be(HttpStatusCode.BadRequest);
+            body.GetRawText().Should().NotContain(ApiKey);
+            body[0].TryGetProperty("attemptedValue", out _).Should().BeFalse();
+            body[0].GetProperty("formattedMessagePlaceholderValues").GetProperty("propertyValue").ValueKind.Should().Be(JsonValueKind.Null);
+            body[1].GetProperty("attemptedValue").GetInt32().Should().Be(51);
+            body[1].GetProperty("formattedMessagePlaceholderValues").GetProperty("propertyValue").GetInt32().Should().Be(51);
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public async Task should_leave_out_a_stored_password_the_settings_validator_refused()
+        {
+            const string password = "ordinary-secret";
+            var settings = new QBittorrentSettings { ApiKey = "fakeApiKey0123456789", Password = password };
+
+            var (status, body) = await Answer(new ValidationException(settings.Validate().Errors));
+
+            status.Should().Be(HttpStatusCode.BadRequest);
+            body.GetRawText().Should().NotContain(password);
+            body[0].GetProperty("propertyName").GetString().Should().Be("Password");
+            body[0].GetProperty("errorMessage").GetString().Should().Be("Password must be empty when using API Key.");
+            body[0].TryGetProperty("attemptedValue", out _).Should().BeFalse();
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]
