@@ -21,6 +21,8 @@ namespace NzbDrone.Core.DataAugmentation.Scene
         Dictionary<int, SceneMapping> FindSceneMappings(string sceneTitle, string releaseTitle, int tvdbId, IEnumerable<int> sceneSeasonNumbers);
         int? GetSceneSeasonNumber(string seriesTitle, string releaseTitle);
         int? GetReleaseSeasonNumber(SceneMapping sceneMapping);
+        int? MapReleaseSeasonNumber(SceneMapping sceneMapping, int releaseSeasonNumber);
+        bool IsUnmappableReleaseSeason(SceneMapping sceneMapping, int releaseSeasonNumber);
     }
 
     public class SceneMappingService : ISceneMappingService,
@@ -160,21 +162,63 @@ namespace NzbDrone.Core.DataAugmentation.Scene
             return FindSceneMapping(seriesTitle, releaseTitle, -1)?.SceneSeasonNumber;
         }
 
-        // Mirrors ParsingService.MapSeasonNumber's XEM rule (release S01 → scene season) for a name under one scene season above 1
+        // The release season that MapReleaseSeasonNumber maps to this mapping's scene season, if one does
         public int? GetReleaseSeasonNumber(SceneMapping sceneMapping)
         {
-            if (sceneMapping?.SceneSeasonNumber is not > 1)
+            var sceneSeasonNumbers = GetTitleSceneSeasonNumbers(sceneMapping);
+            var releaseSeasonNumber = sceneSeasonNumbers?.IndexOf(sceneMapping.SceneSeasonNumber ?? -1) + 1;
+
+            return releaseSeasonNumber > 0 && !sceneSeasonNumbers.Contains(releaseSeasonNumber.Value) ? releaseSeasonNumber : null;
+        }
+
+        // Release Sn of a title XEM numbers is the title's nth scene season, unless n is one of them; else null (GetTitleSceneSeasonNumbers)
+        public int? MapReleaseSeasonNumber(SceneMapping sceneMapping, int releaseSeasonNumber)
+        {
+            var sceneSeasonNumbers = GetTitleSceneSeasonNumbers(sceneMapping);
+
+            if (sceneSeasonNumbers == null || releaseSeasonNumber < 1 || releaseSeasonNumber > sceneSeasonNumbers.Count || sceneSeasonNumbers.Contains(releaseSeasonNumber))
             {
                 return null;
             }
 
-            var sameName = FindByTvdbId(sceneMapping.TvdbId).Where(m => m.ParseTerm == sceneMapping.ParseTerm).Append(sceneMapping);
+            return sceneSeasonNumbers[releaseSeasonNumber - 1];
+        }
 
-            return sameName.All(m => m.Type == "XemService" &&
-                                     m.SceneOrigin != "tvdb" &&
-                                     m.SceneSeasonNumber == sceneMapping.SceneSeasonNumber)
-                ? 1
-                : null;
+        // Past the title's season count and before its first scene season, a release season fits neither numbering: parsing fails closed on it
+        public bool IsUnmappableReleaseSeason(SceneMapping sceneMapping, int releaseSeasonNumber)
+        {
+            var sceneSeasonNumbers = GetTitleSceneSeasonNumbers(sceneMapping);
+
+            return sceneSeasonNumbers != null && releaseSeasonNumber > sceneSeasonNumbers.Count && releaseSeasonNumber < sceneSeasonNumbers[0];
+        }
+
+        // XEM scene seasons of the mapping's title, which FindMappings narrows to; null when a row of the title keeps its own numbering
+        private List<int> GetTitleSceneSeasonNumbers(SceneMapping sceneMapping)
+        {
+            if (sceneMapping == null)
+            {
+                return null;
+            }
+
+            var sameTitle = FindByTvdbId(sceneMapping.TvdbId).Where(m => m.Title == sceneMapping.Title).Append(sceneMapping).ToList();
+
+            if (sameTitle.Any(m => m.Type == "XemService" ? !IsXemSeasonMapping(m) : m.SceneSeasonNumber >= 0 || m.SeasonNumber >= 0 || m.SceneOrigin == "tvdb"))
+            {
+                return null;
+            }
+
+            var sceneSeasonNumbers = sameTitle.Where(m => m.Type == "XemService")
+                                              .Select(m => m.SceneSeasonNumber.Value)
+                                              .Distinct()
+                                              .Order()
+                                              .ToList();
+
+            return sceneSeasonNumbers.Count > 0 ? sceneSeasonNumbers : null;
+        }
+
+        private static bool IsXemSeasonMapping(SceneMapping sceneMapping)
+        {
+            return sceneMapping is { Type: "XemService", SceneSeasonNumber: >= 0 } && sceneMapping.SceneOrigin != "tvdb";
         }
 
         private void UpdateMappings()

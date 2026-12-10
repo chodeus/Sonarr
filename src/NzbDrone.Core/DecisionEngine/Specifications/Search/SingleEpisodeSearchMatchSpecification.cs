@@ -71,11 +71,10 @@ namespace NzbDrone.Core.DecisionEngine.Specifications.Search
             return DownloadSpecDecision.Accept();
         }
 
-        // An XEM season title numbers its releases from S01 (SceneMappingService.GetReleaseSeasonNumber)
+        // An XEM season title numbers its releases by its own seasons (SceneMappingService.MapReleaseSeasonNumber)
         private bool IsSeasonTitleRelease(RemoteEpisode remoteEpisode, int seasonNumber)
         {
-            return remoteEpisode.MappedSeasonNumber == seasonNumber &&
-                   remoteEpisode.ParsedEpisodeInfo.SeasonNumbers.Contains(_sceneMappingService.GetReleaseSeasonNumber(remoteEpisode.SceneMapping) ?? -1);
+            return remoteEpisode.ParsedEpisodeInfo.SeasonNumbers.Any(n => _sceneMappingService.MapReleaseSeasonNumber(remoteEpisode.SceneMapping, n) == seasonNumber);
         }
 
         private DownloadSpecDecision IsSatisfiedBy(RemoteEpisode remoteEpisode, AnimeEpisodeSearchCriteria animeEpisodeSpec)

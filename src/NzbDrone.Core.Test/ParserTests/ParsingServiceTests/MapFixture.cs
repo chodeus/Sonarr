@@ -59,6 +59,8 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
                   .Setup(v => v.FindSceneMappings(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<IEnumerable<int>>()))
                   .Returns(new Dictionary<int, SceneMapping>());
 
+            Mocker.GetMock<ISceneMappingService>().UseRealXemSeasonRule();
+
             Mocker.GetMock<IEpisodeService>()
                   .Setup(s => s.GetEpisodeBySeries(It.IsAny<int>()))
                   .Returns(new List<Episode>());
