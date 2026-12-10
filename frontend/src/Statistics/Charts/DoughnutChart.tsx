@@ -125,6 +125,8 @@ function DoughnutChart({ title, items }: DoughnutChartProps) {
           },
         },
         tooltip: {
+          filter: (item: TooltipItem<'doughnut'>) =>
+            item.chart.getDataVisibility(item.dataIndex),
           callbacks: {
             label: (context: TooltipItem<'doughnut'>) => {
               const total = items.reduce(
