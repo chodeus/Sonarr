@@ -1,11 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
+using NLog;
 using NUnit.Framework;
+using NzbDrone.Common.Cache;
+using NzbDrone.Common.Http;
 using NzbDrone.Core.Download;
+using NzbDrone.Core.Download.Clients;
 using NzbDrone.Core.Download.Clients.Transmission;
 
 namespace NzbDrone.Core.Test.Download.DownloadClientTests.TransmissionTests
@@ -509,6 +514,62 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.TransmissionTests
             var item = Subject.GetItems().Single();
             item.CanBeRemoved.Should().BeTrue();
             item.CanMoveFiles.Should().BeTrue();
+        }
+
+        [Test]
+        public void MarkItemAsImported_should_fail_when_transmission_cannot_be_reached()
+        {
+            GivenTvCategory();
+            _settings.TvImportedCategory = "sonarr-imported";
+            _completed.Labels = new[] { "sonarr" };
+
+            var proxy = new TransmissionProxy(new CacheManager(), Mocker.Resolve<IHttpClient>(), Mocker.Resolve<Logger>());
+
+            Mocker.GetMock<ITransmissionProxy>()
+                  .Setup(s => s.GetClientVersion(It.IsAny<TransmissionSettings>(), It.IsAny<bool>()))
+                  .Returns("4.0.6");
+
+            Mocker.GetMock<ITransmissionProxy>()
+                  .Setup(s => s.GetTorrents(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<TransmissionSettings>()))
+                  .Returns(new List<TransmissionTorrent> { _completed });
+
+            Mocker.GetMock<ITransmissionProxy>()
+                  .Setup(s => s.SetTorrentLabels(It.IsAny<string>(), It.IsAny<IEnumerable<string>>(), It.IsAny<TransmissionSettings>()))
+                  .Callback<string, IEnumerable<string>, TransmissionSettings>(proxy.SetTorrentLabels);
+
+            Mocker.GetMock<IHttpClient>()
+                  .Setup(s => s.Execute(It.IsAny<HttpRequest>()))
+                  .Throws(new WebException("Connection refused", WebExceptionStatus.ConnectFailure));
+
+            var exception = Assert.Throws<DownloadClientUnavailableException>(() => Subject.MarkItemAsImported(new DownloadClientItem { DownloadId = "HASH", Title = _title }));
+
+            exception.Message.Should().Be("Unable to connect to Transmission, please check your settings");
+        }
+
+        [Test]
+        public void MarkItemAsImported_should_keep_the_post_import_label_when_it_differs_from_the_category_only_by_case()
+        {
+            _settings.TvCategory = "Sonarr";
+            _settings.TvImportedCategory = "sonarr";
+            _completed.Labels = new[] { "Sonarr", "keep" };
+
+            Mocker.GetMock<ITransmissionProxy>()
+                  .Setup(s => s.GetClientVersion(It.IsAny<TransmissionSettings>(), It.IsAny<bool>()))
+                  .Returns("4.0.6");
+
+            Mocker.GetMock<ITransmissionProxy>()
+                  .Setup(s => s.GetTorrents(It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<TransmissionSettings>()))
+                  .Returns(new List<TransmissionTorrent> { _completed });
+
+            IEnumerable<string> sent = null;
+
+            Mocker.GetMock<ITransmissionProxy>()
+                  .Setup(s => s.SetTorrentLabels(It.IsAny<string>(), It.IsAny<IEnumerable<string>>(), It.IsAny<TransmissionSettings>()))
+                  .Callback<string, IEnumerable<string>, TransmissionSettings>((_, labels, _) => sent = labels.ToList());
+
+            Subject.MarkItemAsImported(new DownloadClientItem { DownloadId = "HASH", Title = _title });
+
+            sent.Should().BeEquivalentTo(new[] { "keep", "sonarr" });
         }
     }
 }

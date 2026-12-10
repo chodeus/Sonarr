@@ -53,22 +53,17 @@ namespace NzbDrone.Core.Download.Clients.Transmission
                     return;
                 }
 
-                try
-                {
-                    var labels = torrent.Labels.ToHashSet(StringComparer.InvariantCultureIgnoreCase);
-                    labels.Add(Settings.TvImportedCategory);
+                var labels = torrent.Labels.ToHashSet(StringComparer.InvariantCultureIgnoreCase);
 
-                    if (Settings.TvCategory.IsNotNullOrWhiteSpace())
-                    {
-                        labels.Remove(Settings.TvCategory);
-                    }
-
-                    _proxy.SetTorrentLabels(hash, labels, Settings);
-                }
-                catch (DownloadClientException ex)
+                // Remove before adding: labels match ignoring case, so a category that differs only by case would remove the new label
+                if (Settings.TvCategory.IsNotNullOrWhiteSpace())
                 {
-                    _logger.Warn(ex, "Failed to set post-import torrent label \"{0}\" for {1} in Transmission.", Settings.TvImportedCategory, downloadClientItem.Title);
+                    labels.Remove(Settings.TvCategory);
                 }
+
+                labels.Add(Settings.TvImportedCategory);
+
+                _proxy.SetTorrentLabels(hash, labels, Settings);
             }
         }
 
