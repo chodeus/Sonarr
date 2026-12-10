@@ -117,6 +117,26 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
             _parsedEpisodeInfo.AbsoluteEpisodeNumbers = [1];
         }
 
+        private (Episode IndigoLeague, Episode Horizons) GivenXemTitleForSceneSeason25()
+        {
+            GivenSceneNumberingSeries();
+
+            var indigoLeague = new Episode { Id = 1, SeriesId = _series.Id, SeasonNumber = 1, EpisodeNumber = 24, SceneSeasonNumber = 1, SceneEpisodeNumber = 24 };
+            var horizons = new Episode { Id = 2, SeriesId = _series.Id, SeasonNumber = 20, EpisodeNumber = 24, SceneSeasonNumber = 25, SceneEpisodeNumber = 24 };
+
+            _parsedEpisodeInfo = Parser.Parser.ParseTitle("Pokemon.Horizons.The.Series.S01E24.Reunion.at.the.Ancient.Castle.1080p.NF.WEB-DL.AAC2.0.H.264-VARYG");
+
+            Mocker.GetMock<ISceneMappingService>()
+                  .Setup(v => v.FindSceneMapping(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+                  .Returns(new SceneMapping { Title = "Pokemon Horizons The Series", SearchTerm = "Pokemon Horizons The Series", SceneSeasonNumber = 25, TvdbId = _series.TvdbId, Type = "XemService" });
+
+            Mocker.GetMock<IEpisodeService>()
+                  .Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 25, 24))
+                  .Returns([horizons]);
+
+            return (indigoLeague, horizons);
+        }
+
         private void GivenFullSeason()
         {
             _parsedEpisodeInfo.FullSeason = true;
@@ -224,14 +244,114 @@ namespace NzbDrone.Core.Test.ParserTests.ParsingServiceTests
         }
 
         [Test]
-        public void should_match_search_criteria_by_scene_numbering()
+        public void should_find_scene_numbered_episodes_in_the_database_when_the_search_criteria_hold_them()
         {
             GivenSceneNumberingSeries();
 
             Subject.Map(_parsedEpisodeInfo, _series.TvdbId, _series.TvRageId, _series.ImdbId, _series.TmdbId, _singleEpisodeSearchCriteria);
 
             Mocker.GetMock<IEpisodeService>()
-                .Verify(v => v.FindEpisodesBySceneNumbering(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never());
+                .Verify(v => v.FindEpisodesBySceneNumbering(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Once());
+        }
+
+        [Test]
+        public void should_not_match_another_seasons_searched_episode_by_the_season_in_an_xem_title()
+        {
+            var (indigoLeague, horizons) = GivenXemTitleForSceneSeason25();
+
+            var searchCriteria = new SeasonSearchCriteria { Series = _series, SeasonNumber = 1, Episodes = [indigoLeague] };
+
+            var remoteEpisode = Subject.Map(_parsedEpisodeInfo, _series.TvdbId, _series.TvRageId, _series.ImdbId, _series.TmdbId, searchCriteria);
+
+            remoteEpisode.Episodes.Select(e => e.Id).Should().Equal(horizons.Id);
+            remoteEpisode.EpisodeRequested.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_match_a_searched_episode_by_the_scene_season_of_an_xem_title()
+        {
+            var (_, horizons) = GivenXemTitleForSceneSeason25();
+
+            var searchCriteria = new SeasonSearchCriteria { Series = _series, SeasonNumber = 25, Episodes = [horizons] };
+
+            var remoteEpisode = Subject.Map(_parsedEpisodeInfo, _series.TvdbId, _series.TvRageId, _series.ImdbId, _series.TmdbId, searchCriteria);
+
+            remoteEpisode.Episodes.Select(e => e.Id).Should().Equal(horizons.Id);
+            remoteEpisode.EpisodeRequested.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_map_every_episode_sharing_a_scene_number_when_the_search_holds_one_of_them()
+        {
+            GivenSceneNumberingSeries();
+
+            var partOne = new Episode { Id = 1, SeriesId = _series.Id, SeasonNumber = 1, EpisodeNumber = 3, SceneSeasonNumber = 1, SceneEpisodeNumber = 3 };
+            var partTwo = new Episode { Id = 2, SeriesId = _series.Id, SeasonNumber = 1, EpisodeNumber = 4, SceneSeasonNumber = 1, SceneEpisodeNumber = 3 };
+
+            _parsedEpisodeInfo = Parser.Parser.ParseTitle("30.Stone.S01E03.1080p.WEB-DL.H264-Sonarr");
+
+            Mocker.GetMock<IEpisodeService>()
+                  .Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 1, 3))
+                  .Returns([partOne, partTwo]);
+
+            var searchCriteria = new SingleEpisodeSearchCriteria { Series = _series, SeasonNumber = 1, EpisodeNumber = 3, Episodes = [partOne] };
+
+            var remoteEpisode = Subject.Map(_parsedEpisodeInfo, _series.TvdbId, _series.TvRageId, _series.ImdbId, _series.TmdbId, searchCriteria);
+
+            remoteEpisode.Episodes.Select(e => e.Id).Should().Equal(partOne.Id, partTwo.Id);
+            remoteEpisode.EpisodeRequested.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_map_each_episode_once_when_a_scene_number_covers_the_next_number_in_the_release()
+        {
+            GivenSceneNumberingSeries();
+
+            var partOne = new Episode { Id = 1, SeriesId = _series.Id, SeasonNumber = 1, EpisodeNumber = 3, SceneSeasonNumber = 1, SceneEpisodeNumber = 3 };
+            var partTwo = new Episode { Id = 2, SeriesId = _series.Id, SeasonNumber = 1, EpisodeNumber = 4, SceneSeasonNumber = 1, SceneEpisodeNumber = 3 };
+
+            _parsedEpisodeInfo = Parser.Parser.ParseTitle("30.Stone.S01E03E04.1080p.WEB-DL.H264-Sonarr");
+
+            Mocker.GetMock<IEpisodeService>()
+                  .Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 1, 3))
+                  .Returns([partOne, partTwo]);
+
+            Mocker.GetMock<IEpisodeService>()
+                  .Setup(s => s.FindEpisode(_series.Id, 1, 4))
+                  .Returns(partTwo);
+
+            var searchCriteria = new SingleEpisodeSearchCriteria { Series = _series, SeasonNumber = 1, EpisodeNumber = 3, Episodes = [partOne] };
+
+            var remoteEpisode = Subject.Map(_parsedEpisodeInfo, _series.TvdbId, _series.TvRageId, _series.ImdbId, _series.TmdbId, searchCriteria);
+
+            remoteEpisode.ParsedEpisodeInfo.EpisodeNumbers.Should().Equal(3, 4);
+            remoteEpisode.Episodes.Select(e => e.Id).Should().Equal(partOne.Id, partTwo.Id);
+        }
+
+        [Test]
+        public void should_map_every_episode_sharing_a_scene_number_an_offset_mapping_gives()
+        {
+            GivenSceneNumberingSeries();
+
+            var partOne = new Episode { Id = 1, SeriesId = _series.Id, SeasonNumber = 5, EpisodeNumber = 3, SceneSeasonNumber = 5, SceneEpisodeNumber = 3 };
+            var partTwo = new Episode { Id = 2, SeriesId = _series.Id, SeasonNumber = 5, EpisodeNumber = 4, SceneSeasonNumber = 5, SceneEpisodeNumber = 3 };
+
+            _parsedEpisodeInfo = Parser.Parser.ParseTitle("30.Stone.S01E03.1080p.WEB-DL.H264-Sonarr");
+
+            Mocker.GetMock<ISceneMappingService>()
+                  .Setup(v => v.FindSceneMapping(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()))
+                  .Returns(new SceneMapping { Title = _series.Title, SearchTerm = _series.Title, SceneSeasonNumber = 1, SeasonNumber = 5, TvdbId = _series.TvdbId, SceneOrigin = "scene", Type = "ServicesProvider" });
+
+            Mocker.GetMock<IEpisodeService>()
+                  .Setup(s => s.FindEpisodesBySceneNumbering(_series.Id, 5, 3))
+                  .Returns([partOne, partTwo]);
+
+            var searchCriteria = new SingleEpisodeSearchCriteria { Series = _series, SeasonNumber = 1, EpisodeNumber = 3, Episodes = [partOne] };
+
+            var remoteEpisode = Subject.Map(_parsedEpisodeInfo, _series.TvdbId, _series.TvRageId, _series.ImdbId, _series.TmdbId, searchCriteria);
+
+            remoteEpisode.Episodes.Select(e => e.Id).Should().Equal(partOne.Id, partTwo.Id);
+            remoteEpisode.EpisodeRequested.Should().BeTrue();
         }
 
         [Test]

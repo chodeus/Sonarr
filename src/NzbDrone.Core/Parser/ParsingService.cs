@@ -880,18 +880,8 @@ namespace NzbDrone.Core.Parser
             {
                 if (series.UseSceneNumbering && sceneSource)
                 {
-                    var episodes = new List<Episode>();
-
-                    if (searchCriteria != null)
-                    {
-                        episodes = searchCriteria.Episodes.Where(e => e.SceneSeasonNumber == parsedEpisodeInfo.SeasonNumbers.FirstOrDefault(-1) &&
-                                                                      e.SceneEpisodeNumber == episodeNumber).ToList();
-                    }
-
-                    if (!episodes.Any())
-                    {
-                        episodes = _episodeService.FindEpisodesBySceneNumbering(series.Id, mappedSeasonNumber, episodeNumber);
-                    }
+                    // Not from the search criteria: they can hold one of several episodes sharing a scene number
+                    var episodes = _episodeService.FindEpisodesBySceneNumbering(series.Id, mappedSeasonNumber, episodeNumber);
 
                     if (episodes != null && episodes.Any())
                     {
@@ -928,7 +918,8 @@ namespace NzbDrone.Core.Parser
                 }
             }
 
-            return result;
+            // A scene number can cover an episode that the release's next number also finds
+            return result.DistinctBy(e => e.Id).ToList();
         }
     }
 }
