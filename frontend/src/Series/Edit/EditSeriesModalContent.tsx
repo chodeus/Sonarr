@@ -1,5 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import SeriesMonitorNewItemsOptionsPopoverContent from 'AddSeries/SeriesMonitorNewItemsOptionsPopoverContent';
+import CommandNames from 'Commands/CommandNames';
 import Form from 'Components/Form/Form';
 import FormInput from 'Components/Form/FormInput';
 import FormInputButton from 'Components/Form/FormInputButton';
@@ -27,12 +34,15 @@ import {
   tooltipPositions,
 } from 'Helpers/Props';
 import MoveSeriesModal from 'Series/MoveSeries/MoveSeriesModal';
-import Series, { Statistics } from 'Series/Series';
+import Series from 'Series/Series';
 import SeriesMovePending from 'Series/SeriesMovePending';
 import { useSaveSeries, useSingleSeries } from 'Series/useSeries';
 import { InputChanged } from 'typings/inputs';
 import selectSettings from 'Utilities/selectSettings';
 import translate from 'Utilities/String/translate';
+import EpisodeOrderChange from './EpisodeOrder/EpisodeOrderChange';
+import useChangeEpisodeOrder from './EpisodeOrder/useChangeEpisodeOrder';
+import useEpisodeOrderPreview from './EpisodeOrder/useEpisodeOrderPreview';
 import RootFolderModal from './RootFolder/RootFolderModal';
 import { RootFolderUpdated } from './RootFolder/RootFolderModalContent';
 import styles from './EditSeriesModalContent.module.css';
@@ -64,10 +74,7 @@ function EditSeriesModalContent({
     pendingPath,
     tags,
     rootFolderPath: initialRootFolderPath,
-    statistics = {} as Statistics,
   } = series;
-
-  const { episodeFileCount = 0 } = statistics;
 
   const { pendingChanges, setPendingChange, hasPendingChanges } =
     usePendingChangesStore<Series>({}, series);
@@ -87,6 +94,31 @@ function EditSeriesModalContent({
 
   const { saveSeries, isSaving, saveError } = useSaveSeries();
   const wasSaving = usePrevious(isSaving);
+  const {
+    changeEpisodeOrder,
+    isChangingEpisodeOrder,
+    changeEpisodeOrderError,
+  } = useChangeEpisodeOrder();
+  const approvedOrderChangeRef = useRef<{
+    seasonType: string;
+    renameFiles: boolean;
+  } | null>(null);
+
+  const pendingSeasonType = pendingChanges.seasonType ?? seasonType;
+  const isSeasonTypeChanging = pendingSeasonType !== seasonType;
+  const [renameFiles, setRenameFiles] = useState(true);
+
+  const {
+    data: episodeOrderPreview,
+    isFetching: isEpisodeOrderPreviewFetching,
+    error: episodeOrderPreviewError,
+  } = useEpisodeOrderPreview(seriesId, pendingSeasonType, isSeasonTypeChanging);
+
+  const canSave =
+    !isSeasonTypeChanging ||
+    (!isEpisodeOrderPreviewFetching &&
+      !episodeOrderPreviewError &&
+      !!episodeOrderPreview?.canChange);
 
   const { settings, ...otherSettings } = useMemo(() => {
     return selectSettings(
@@ -126,6 +158,13 @@ function EditSeriesModalContent({
     [setPendingChange]
   );
 
+  const handleRenameFilesChange = useCallback(
+    ({ value }: InputChanged<boolean>) => {
+      setRenameFiles(value);
+    },
+    []
+  );
+
   const handleRootFolderPress = useCallback(() => {
     setIsRootFolderModalOpen(true);
   }, []);
@@ -150,42 +189,70 @@ function EditSeriesModalContent({
     setIsConfirmMoveModalOpen(false);
   }, []);
 
+  // Files move only when the user confirmed it in the move modal
+  const startSave = useCallback(
+    (moveFiles = false) => {
+      // The order sent after the save is the one previewed when Save was pressed; the PUT keeps the stored order
+      approvedOrderChangeRef.current = isSeasonTypeChanging
+        ? { seasonType: pendingSeasonType, renameFiles }
+        : null;
+
+      saveSeries(
+        {
+          ...series,
+          ...pendingChanges,
+          seasonType,
+        },
+        moveFiles
+      );
+    },
+    [
+      series,
+      seasonType,
+      pendingChanges,
+      isSeasonTypeChanging,
+      pendingSeasonType,
+      renameFiles,
+      saveSeries,
+    ]
+  );
+
   const handleSavePress = useCallback(() => {
     if (isPathChanging && !isConfirmMoveModalOpen) {
       setIsConfirmMoveModalOpen(true);
     } else {
       setIsConfirmMoveModalOpen(false);
-
-      saveSeries({
-        ...series,
-        ...pendingChanges,
-      });
+      startSave();
     }
-  }, [
-    series,
-    isPathChanging,
-    isConfirmMoveModalOpen,
-    pendingChanges,
-    saveSeries,
-  ]);
+  }, [isPathChanging, isConfirmMoveModalOpen, startSave]);
 
   const handleMoveSeriesPress = useCallback(() => {
     setIsConfirmMoveModalOpen(false);
-
-    saveSeries(
-      {
-        ...series,
-        ...pendingChanges,
-      },
-      true
-    );
-  }, [series, pendingChanges, saveSeries]);
+    startSave(true);
+  }, [startSave]);
 
   useEffect(() => {
     if (!isSaving && wasSaving && !saveError) {
-      onModalClose();
+      const orderChange = approvedOrderChangeRef.current;
+      approvedOrderChangeRef.current = null;
+
+      if (orderChange) {
+        changeEpisodeOrder(
+          { name: CommandNames.ChangeEpisodeOrder, seriesId, ...orderChange },
+          { onSuccess: onModalClose }
+        );
+      } else {
+        onModalClose();
+      }
     }
-  }, [isSaving, wasSaving, saveError, onModalClose]);
+  }, [
+    seriesId,
+    isSaving,
+    wasSaving,
+    saveError,
+    changeEpisodeOrder,
+    onModalClose,
+  ]);
 
   return (
     <ModalContent onModalClose={onClose}>
@@ -276,25 +343,29 @@ function EditSeriesModalContent({
             <FormLabel>{translate('SeasonType')}</FormLabel>
 
             <FormInputHelpText text={translate('SeasonTypeHelpText')} />
-            <FormInputHelpText
-              text={
-                !seasonTypes.length || episodeFileCount > 0
-                  ? translate('SeasonTypeHelpTextWarning')
-                  : undefined
-              }
-              isWarning={true}
-            />
             <FormInput
               type={inputTypes.SEASON_TYPE_SELECT}
               name="seasonType"
               {...settings.seasonType}
               seasonTypes={seasonTypes}
-              isDisabled={!seasonTypes.length || episodeFileCount > 0}
+              isDisabled={!seasonTypes.length}
               includeNoChange={false}
               includeMixed={false}
               onChange={handleInputChange}
             />
           </FormRow>
+
+          {isSeasonTypeChanging ? (
+            <EpisodeOrderChange
+              seriesPath={path}
+              seriesType={settings.seriesType.value}
+              preview={episodeOrderPreview}
+              isFetching={isEpisodeOrderPreviewFetching}
+              error={episodeOrderPreviewError}
+              renameFiles={renameFiles}
+              onRenameFilesChange={handleRenameFilesChange}
+            />
+          ) : null}
 
           <FormRow size={sizes.MEDIUM}>
             <FormLabel>
@@ -352,8 +423,9 @@ function EditSeriesModalContent({
         <Button onPress={onModalClose}>{translate('Cancel')}</Button>
 
         <SpinnerErrorButton
-          error={saveError}
-          isSpinning={isSaving}
+          error={saveError ?? changeEpisodeOrderError}
+          isSpinning={isSaving || isChangingEpisodeOrder}
+          isDisabled={!canSave}
           onPress={handleSavePress}
         >
           {translate('Save')}
