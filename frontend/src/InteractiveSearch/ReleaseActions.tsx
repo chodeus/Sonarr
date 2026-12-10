@@ -1,10 +1,10 @@
 import React from 'react';
+import ActionErrorIcon from 'Components/ActionErrorIcon';
 import Icon from 'Components/Icon';
 import Link from 'Components/Link/Link';
 import SpinnerIconButton from 'Components/Link/SpinnerIconButton';
 import { icons, kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
-import GrabErrorIcon from './GrabErrorIcon';
 import styles from './ReleaseActions.module.css';
 
 function getDownloadIcon(
@@ -88,7 +88,12 @@ function ReleaseActions({
         </div>
       </Link>
 
-      {grabError ? <GrabErrorIcon grabError={grabError} /> : null}
+      {grabError ? (
+        <ActionErrorIcon
+          error={grabError}
+          label={translate('InteractiveSearchGrabError')}
+        />
+      ) : null}
 
       <SpinnerIconButton
         className={styles.actionButton}

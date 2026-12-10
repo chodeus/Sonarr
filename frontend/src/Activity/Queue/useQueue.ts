@@ -1,5 +1,5 @@
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Filter, FilterBuilderProp } from 'Filters/Filter';
 import { useCustomFiltersList } from 'Filters/useCustomFilters';
 import useApiMutation from 'Helpers/Hooks/useApiMutation';
@@ -7,6 +7,7 @@ import usePage from 'Helpers/Hooks/usePage';
 import usePagedApiQuery from 'Helpers/Hooks/usePagedApiQuery';
 import { filterBuilderValueTypes } from 'Helpers/Props';
 import Queue from 'typings/Queue';
+import { ApiError } from 'Utilities/Fetch/fetchJson';
 import getQueryString from 'Utilities/Fetch/getQueryString';
 import findSelectedFilters from 'Utilities/Filter/findSelectedFilters';
 import getErrorMessage from 'Utilities/Object/getErrorMessage';
@@ -120,91 +121,104 @@ const useRemovalOptions = () => {
   };
 };
 
-export const useRemoveQueueItem = (id: number) => {
+// A failed action keeps its message until it runs again or is cleared, a row's only while the row is on the page; the queue
+// reloads either way, as a bulk action that fails for some items still acts on the others
+const useQueueAction = (fallbackError: string) => {
   const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
+
+  return {
+    error,
+    clearError,
+    mutationOptions: {
+      onMutate: clearError,
+      onError: (apiError: ApiError) => {
+        setError(getErrorMessage(apiError, fallbackError));
+      },
+      onSettled: () => {
+        queryClient.invalidateQueries({ queryKey: ['/queue'] });
+      },
+    },
+  };
+};
+
+export const useRemoveQueueItem = (id: number) => {
   const removalOptions = useRemovalOptions();
+  const { error, mutationOptions } = useQueueAction(
+    translate('RemoveFromQueueError')
+  );
 
   const { mutate, isPending } = useApiMutation<unknown, void>({
     path: `/queue/${id}${getQueryString(removalOptions)}`,
     method: 'DELETE',
-    mutationOptions: {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ['/queue'] });
-      },
-    },
+    mutationOptions,
   });
 
   return {
     removeQueueItem: mutate,
     isRemoving: isPending,
+    removeError: error,
   };
 };
 
 export const useRemoveQueueItems = () => {
-  const queryClient = useQueryClient();
   const removalOptions = useRemovalOptions();
+  const { error, clearError, mutationOptions } = useQueueAction(
+    translate('RemoveFromQueueError')
+  );
 
   const { mutate, isPending } = useApiMutation<unknown, BulkQueueData>({
     path: `/queue/bulk${getQueryString(removalOptions)}`,
     method: 'DELETE',
-    mutationOptions: {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ['/queue'] });
-      },
-    },
+    mutationOptions,
   });
 
   return {
     removeQueueItems: mutate,
     isRemoving: isPending,
+    removeError: error,
+    clearRemoveError: clearError,
   };
 };
 
 export const useGrabQueueItem = (id: number) => {
-  const queryClient = useQueryClient();
-  const [grabError, setGrabError] = useState<string | null>(null);
+  const { error, mutationOptions } = useQueueAction(
+    translate('InteractiveSearchGrabError')
+  );
 
   const { mutate, isPending } = useApiMutation<unknown, void>({
     path: `/queue/grab/${id}`,
     method: 'POST',
-    mutationOptions: {
-      onMutate: () => {
-        setGrabError(null);
-      },
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ['/queue'] });
-      },
-      onError: (error) => {
-        setGrabError(
-          getErrorMessage(error, translate('InteractiveSearchGrabError'))
-        );
-      },
-    },
+    mutationOptions,
   });
 
   return {
     grabQueueItem: mutate,
     isGrabbing: isPending,
-    grabError,
+    grabError: error,
   };
 };
 
 export const useGrabQueueItems = () => {
-  const queryClient = useQueryClient();
+  const { error, clearError, mutationOptions } = useQueueAction(
+    translate('InteractiveSearchGrabError')
+  );
 
   // Explicitly define the types for the mutation so we can pass in no arguments to mutate as expected.
   const { mutate, isPending } = useApiMutation<unknown, BulkQueueData>({
     path: '/queue/grab/bulk',
     method: 'POST',
-    mutationOptions: {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ['/queue'] });
-      },
-    },
+    mutationOptions,
   });
 
   return {
     grabQueueItems: mutate,
     isGrabbing: isPending,
+    grabError: error,
+    clearGrabError: clearError,
   };
 };

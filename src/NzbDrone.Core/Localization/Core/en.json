@@ -2082,6 +2082,7 @@
   "RemoveFromDownloadClient": "Remove from Download Client",
   "RemoveFromDownloadClientHint": "Removes download and file(s) from download client",
   "RemoveFromQueue": "Remove from queue",
+  "RemoveFromQueueError": "Failed to remove from queue",
   "RemoveFromQueueWithTitle": "Remove {title} from queue",
   "RemoveMultipleFromDownloadClientHint": "Removes downloads and files from download client",
   "RemoveQueueItem": "Remove - {sourceTitle}",
