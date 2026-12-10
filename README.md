@@ -88,6 +88,11 @@
   - A failed remove of a single row shows an error icon beside its remove button, with the message in its tooltip, as a failed grab of a row already did.
   - The queue reloads after every queue action, failed or not, so the items a failed bulk action still acted on show their new state.
   - Grab Selected sends only the selected pending releases, and is enabled for one waiting for its download client as well as a delayed one.
+- **Statistics charts show true shares and are read by screen readers** — branch [`fix/statistics-charts`](https://github.com/chodeus/Sonarr/tree/fix/statistics-charts), not submitted
+  - A slice hidden with the legend shows no tooltip. It used to show one when its legend entry was hovered or clicked, or while the slice shrank away.
+  - A doughnut tooltip's share counts only the slices on show, as the ring does.
+  - A part between none and all never shows as 0% or 100%: 38 missing of 15,420 episodes showed "0%" and now shows "<1%". The Downloaded and Completed tiles show "<0.1%" or ">99.9%" in the same way.
+  - Each chart has a screen-reader label with its title and every value, where a screen reader used to say only "image".
 
 ## How the build works
 
