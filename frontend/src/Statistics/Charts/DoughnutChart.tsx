@@ -14,7 +14,7 @@ import { Doughnut } from 'react-chartjs-2';
 import { useUiSettingsValues } from 'Settings/UI/useUiSettings';
 import useChartColors from 'Statistics/useChartColors';
 import formatPercent from 'Utilities/Number/formatPercent';
-import ChartContainer from './ChartContainer';
+import ChartContainer, { getChartAriaLabel } from './ChartContainer';
 import createSlicePattern from './createSlicePattern';
 
 Chart.register(ArcElement, Tooltip, Legend);
@@ -148,7 +148,11 @@ function DoughnutChart({ title, items }: DoughnutChartProps) {
 
   return (
     <ChartContainer title={title}>
-      <Doughnut data={data} options={options} />
+      <Doughnut
+        data={data}
+        options={options}
+        aria-label={getChartAriaLabel(title, items)}
+      />
     </ChartContainer>
   );
 }
