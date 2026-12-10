@@ -46,7 +46,10 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
 
             Mocker.GetMock<IParsingService>()
                   .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<Series>()))
-                  .Returns(new RemoteEpisode { Episodes = new List<Episode> { _episode } });
+                  .Returns((ParsedEpisodeInfo info, Series series) => new RemoteEpisode
+                  {
+                      Episodes = info.EpisodeNumbers.Select(e => new Episode { Id = EpisodeId(info.SeasonNumbers.Single(), e) }).ToList()
+                  });
 
             Mocker.GetMock<IParsingService>()
                   .Setup(s => s.GetEpisodes(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<Series>(), It.IsAny<bool>(), null))
@@ -156,6 +159,11 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             Subject.RemovePendingQueueItems(queueId);
 
             AssertRemoved(2);
+        }
+
+        private static int EpisodeId(int seasonNumber, int episodeNumber)
+        {
+            return (seasonNumber * 100) + episodeNumber;
         }
 
         private void AssertRemoved(params int[] ids)

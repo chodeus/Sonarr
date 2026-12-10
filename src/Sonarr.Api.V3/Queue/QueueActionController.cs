@@ -1,8 +1,11 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.Pending;
 using Sonarr.Http;
+using Sonarr.Http.ErrorManagement;
 using Sonarr.Http.REST;
 
 namespace Sonarr.Api.V3.Queue
@@ -23,7 +26,7 @@ namespace Sonarr.Api.V3.Queue
         [HttpPost("grab/{id:int}")]
         public async Task<object> Grab([FromRoute] int id)
         {
-            var pendingRelease = _pendingReleaseService.FindPendingQueueItem(id);
+            var pendingRelease = _pendingReleaseService.GetV3PendingQueue().FirstOrDefault(p => p.Id == id);
 
             if (pendingRelease == null)
             {
@@ -39,17 +42,39 @@ namespace Sonarr.Api.V3.Queue
         [Consumes("application/json")]
         public async Task<object> Grab([FromBody] QueueBulkResource resource)
         {
-            foreach (var id in resource.Ids)
+            var failures = new BulkFailures("grab");
+            var pendingQueue = _pendingReleaseService.GetV3PendingQueue();
+            var pendingReleases = new List<NzbDrone.Core.Queue.Queue>();
+
+            foreach (var id in resource.Ids.Distinct())
             {
-                var pendingRelease = _pendingReleaseService.FindPendingQueueItem(id);
+                var pendingRelease = pendingQueue.FirstOrDefault(p => p.Id == id);
 
                 if (pendingRelease == null)
                 {
-                    throw new NotFoundException();
+                    failures.Add($"Queue item {id}", "not a pending release");
+                    continue;
                 }
 
-                await _downloadService.DownloadReport(pendingRelease.RemoteEpisode, null);
+                pendingReleases.Add(pendingRelease);
             }
+
+            // Several ids can name one release (a row per episode, and its queue details row): grab it once
+            foreach (var pendingRelease in pendingReleases.DistinctBy(p => p.ReleaseKey()))
+            {
+                // Earlier grabs can take it out of pending, and a better release can hide the episode row selected: find it by its key
+                var stillPending = _pendingReleaseService.GetV3PendingQueue().FirstOrDefault(p => p.ReleaseKey() == pendingRelease.ReleaseKey());
+
+                if (stillPending == null)
+                {
+                    failures.Add(pendingRelease.Title, "no longer pending in the queue");
+                    continue;
+                }
+
+                await failures.TryAsync(pendingRelease.Title, () => _downloadService.DownloadReport(stillPending.RemoteEpisode, null));
+            }
+
+            failures.ThrowIfAny();
 
             return new { };
         }
