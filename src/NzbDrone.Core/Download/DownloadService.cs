@@ -30,6 +30,7 @@ namespace NzbDrone.Core.Download
         private readonly IRateLimitService _rateLimitService;
         private readonly IEventAggregator _eventAggregator;
         private readonly ISeedConfigProvider _seedConfigProvider;
+        private readonly IDuplicateReleaseCache _duplicateReleaseCache;
         private readonly Logger _logger;
 
         public DownloadService(IProvideDownloadClient downloadClientProvider,
@@ -39,6 +40,7 @@ namespace NzbDrone.Core.Download
                                IRateLimitService rateLimitService,
                                IEventAggregator eventAggregator,
                                ISeedConfigProvider seedConfigProvider,
+                               IDuplicateReleaseCache duplicateReleaseCache,
                                Logger logger)
         {
             _downloadClientProvider = downloadClientProvider;
@@ -48,6 +50,7 @@ namespace NzbDrone.Core.Download
             _rateLimitService = rateLimitService;
             _eventAggregator = eventAggregator;
             _seedConfigProvider = seedConfigProvider;
+            _duplicateReleaseCache = duplicateReleaseCache;
             _logger = logger;
         }
 
@@ -166,6 +169,12 @@ namespace NzbDrone.Core.Download
             catch (ReleaseBlockedException)
             {
                 _logger.Trace("Release {0} previously added to blocklist, not sending to download client again.", remoteEpisode);
+                throw;
+            }
+            catch (ReleaseAlreadyInDownloadClientException ex)
+            {
+                _logger.Debug("{0} already has {1}, remembering the refusal", downloadClient.Definition.Name, remoteEpisode);
+                _duplicateReleaseCache.Remember(remoteEpisode.Release, ex.InfoHash, downloadClient.Definition.Id);
                 throw;
             }
             catch (DownloadClientDuplicateReleaseException)

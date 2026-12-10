@@ -9326,7 +9326,8 @@
           "diskUpgradesNotAllowed",
           "diskNotUpgrade",
           "beforeAirDate",
-          "multipleSeries"
+          "multipleSeries",
+          "alreadyInDownloadClient"
         ],
         "type": "string"
       },
