@@ -29,6 +29,25 @@ interface DoughnutChartProps {
   items: DoughnutChartItem[];
 }
 
+function showSliceTooltip(
+  chart: Chart<'doughnut'>,
+  index: number,
+  event: ChartEvent
+) {
+  const activeElements = [{ datasetIndex: 0, index }];
+
+  chart.setActiveElements(activeElements);
+  chart.tooltip?.setActiveElements(activeElements, {
+    x: event.x ?? 0,
+    y: event.y ?? 0,
+  });
+}
+
+function hideSliceTooltip(chart: Chart<'doughnut'>) {
+  chart.setActiveElements([]);
+  chart.tooltip?.setActiveElements([], { x: 0, y: 0 });
+}
+
 function DoughnutChart({ title, items }: DoughnutChartProps) {
   const colors = useChartColors();
   const { enableColorImpairedMode } = useUiSettingsValues();
@@ -70,15 +89,29 @@ function DoughnutChart({ title, items }: DoughnutChartProps) {
             legendItem: LegendItem,
             legend: LegendElement<'doughnut'>
           ) => {
+            if (legendItem.hidden) {
+              return;
+            }
+
+            showSliceTooltip(legend.chart, legendItem.index ?? 0, event);
+            legend.chart.update();
+          },
+          onClick: (
+            event: ChartEvent,
+            legendItem: LegendItem,
+            legend: LegendElement<'doughnut'>
+          ) => {
             const chart = legend.chart;
             const index = legendItem.index ?? 0;
-            const activeElements = [{ datasetIndex: 0, index }];
 
-            chart.setActiveElements(activeElements);
-            chart.tooltip?.setActiveElements(activeElements, {
-              x: event.x ?? 0,
-              y: event.y ?? 0,
-            });
+            chart.toggleDataVisibility(index);
+
+            if (chart.getDataVisibility(index)) {
+              showSliceTooltip(chart, index, event);
+            } else {
+              hideSliceTooltip(chart);
+            }
+
             chart.update();
           },
           onLeave: (
@@ -86,11 +119,8 @@ function DoughnutChart({ title, items }: DoughnutChartProps) {
             _legendItem: LegendItem,
             legend: LegendElement<'doughnut'>
           ) => {
-            const chart = legend.chart;
-
-            chart.setActiveElements([]);
-            chart.tooltip?.setActiveElements([], { x: 0, y: 0 });
-            chart.update();
+            hideSliceTooltip(legend.chart);
+            legend.chart.update();
           },
         },
         tooltip: {
