@@ -427,6 +427,55 @@ namespace NzbDrone.Core.Test.DataAugmentation.Scene
             result.Values.Should().OnlyContain(m => m.TvdbId == 101);
         }
 
+        private static SceneMapping XemName(int? sceneSeasonNumber, int tvdbId = 100, string type = "XemService", string sceneOrigin = null)
+        {
+            return new SceneMapping { Title = "Amareto Next", ParseTerm = "amaretonext", SearchTerm = "Amareto Next", TvdbId = tvdbId, SceneSeasonNumber = sceneSeasonNumber, Type = type, SceneOrigin = sceneOrigin };
+        }
+
+        [Test]
+        public void should_return_release_season_1_for_xem_name_under_one_scene_season()
+        {
+            var mapping = XemName(25);
+
+            var mainName = new SceneMapping { Title = "Amareto", ParseTerm = "amareto", SearchTerm = "Amareto", TvdbId = 100, SceneSeasonNumber = -1, Type = "XemService" };
+
+            Mocker.GetMock<ISceneMappingRepository>().Setup(c => c.All()).Returns([mainName, mapping, XemName(26, tvdbId: 101)]);
+
+            Subject.GetReleaseSeasonNumber(mapping).Should().Be(1);
+        }
+
+        [TestCase(26, "XemService", null)]
+        [TestCase(-1, "XemService", null)]
+        [TestCase(25, "ServicesProvider", null)]
+        [TestCase(25, "XemService", "tvdb")]
+        public void should_not_return_release_season_when_another_row_of_the_name_differs(int sceneSeasonNumber, string type, string sceneOrigin)
+        {
+            var mapping = XemName(25);
+
+            Mocker.GetMock<ISceneMappingRepository>().Setup(c => c.All()).Returns([mapping, XemName(sceneSeasonNumber, type: type, sceneOrigin: sceneOrigin)]);
+
+            Subject.GetReleaseSeasonNumber(mapping).Should().BeNull();
+        }
+
+        [TestCase(1, "XemService", null)]
+        [TestCase(null, "XemService", null)]
+        [TestCase(25, "ServicesProvider", null)]
+        [TestCase(25, "XemService", "tvdb")]
+        public void should_not_return_release_season_for_name_that_is_not_an_xem_name_under_a_later_scene_season(int? sceneSeasonNumber, string type, string sceneOrigin)
+        {
+            var mapping = XemName(sceneSeasonNumber, type: type, sceneOrigin: sceneOrigin);
+
+            Mocker.GetMock<ISceneMappingRepository>().Setup(c => c.All()).Returns([]);
+
+            Subject.GetReleaseSeasonNumber(mapping).Should().BeNull();
+        }
+
+        [Test]
+        public void should_not_return_release_season_without_a_mapping()
+        {
+            Subject.GetReleaseSeasonNumber(null).Should().BeNull();
+        }
+
         private void AssertNoUpdate()
         {
             _provider1.Verify(c => c.GetSceneMappings(), Times.Once());

@@ -1,6 +1,7 @@
 using System;
 using FluentAssertions;
 using NUnit.Framework;
+using NzbDrone.Core.DataAugmentation.Scene;
 using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.DecisionEngine.Specifications.Search;
 using NzbDrone.Core.IndexerSearch.Definitions;
@@ -25,6 +26,7 @@ namespace NzbDrone.Core.Test.DecisionEngineTests.Search.SingleEpisodeSearchMatch
                 EpisodeNumbers = [1]
             };
             _remoteEpisode.MappedSeasonNumber = 5;
+            _remoteEpisode.SceneMapping = null;
 
             _searchCriteria.SeasonNumber = 5;
             _searchCriteria.EpisodeNumber = 1;
@@ -58,6 +60,38 @@ namespace NzbDrone.Core.Test.DecisionEngineTests.Search.SingleEpisodeSearchMatch
             _searchCriteria.SeasonNumber = 9; // searching by tvdb 5 = 9 scene
 
             Subject.IsSatisfiedBy(_remoteEpisode, _information).Accepted.Should().BeFalse();
+        }
+
+        private void GivenXemSeasonTitleRelease(int releaseSeasonNumber, int? titleReleaseSeasonNumber)
+        {
+            _remoteEpisode.SceneMapping = new SceneMapping { Title = "Amareto Next", SceneSeasonNumber = 25, Type = "XemService" };
+            _remoteEpisode.ParsedEpisodeInfo.SeasonNumbers = [releaseSeasonNumber];
+            _remoteEpisode.MappedSeasonNumber = 25;
+
+            Mocker.GetMock<ISceneMappingService>().Setup(s => s.GetReleaseSeasonNumber(_remoteEpisode.SceneMapping)).Returns(titleReleaseSeasonNumber);
+        }
+
+        [Test]
+        public void should_return_true_if_an_xem_season_title_maps_its_S01_release_to_the_searched_season()
+        {
+            GivenXemSeasonTitleRelease(1, 1);
+            _searchCriteria.SeasonNumber = 25;
+
+            Subject.IsSatisfiedBy(_remoteEpisode, _information).Accepted.Should().BeTrue();
+        }
+
+        [TestCase(1, 1, 20)]
+        [TestCase(1, null, 25)]
+        [TestCase(2, 1, 25)]
+        public void should_reject_as_wrong_season_unless_an_xem_season_title_maps_its_S01_release_to_the_searched_season(int releaseSeasonNumber, int? titleReleaseSeasonNumber, int searchedSeasonNumber)
+        {
+            GivenXemSeasonTitleRelease(releaseSeasonNumber, titleReleaseSeasonNumber);
+            _searchCriteria.SeasonNumber = searchedSeasonNumber;
+
+            var decision = Subject.IsSatisfiedBy(_remoteEpisode, _information);
+
+            decision.Accepted.Should().BeFalse();
+            decision.Reason.Should().Be(DownloadRejectionReason.WrongSeason);
         }
 
         [Test]

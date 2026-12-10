@@ -20,6 +20,7 @@ namespace NzbDrone.Core.DataAugmentation.Scene
         SceneMapping FindSceneMapping(string sceneTitle, string releaseTitle, int sceneSeasonNumber);
         Dictionary<int, SceneMapping> FindSceneMappings(string sceneTitle, string releaseTitle, int tvdbId, IEnumerable<int> sceneSeasonNumbers);
         int? GetSceneSeasonNumber(string seriesTitle, string releaseTitle);
+        int? GetReleaseSeasonNumber(SceneMapping sceneMapping);
     }
 
     public class SceneMappingService : ISceneMappingService,
@@ -157,6 +158,23 @@ namespace NzbDrone.Core.DataAugmentation.Scene
         public int? GetSceneSeasonNumber(string seriesTitle, string releaseTitle)
         {
             return FindSceneMapping(seriesTitle, releaseTitle, -1)?.SceneSeasonNumber;
+        }
+
+        // Mirrors ParsingService.MapSeasonNumber's XEM rule (release S01 → scene season) for a name under one scene season above 1
+        public int? GetReleaseSeasonNumber(SceneMapping sceneMapping)
+        {
+            if (sceneMapping?.SceneSeasonNumber is not > 1)
+            {
+                return null;
+            }
+
+            var sameName = FindByTvdbId(sceneMapping.TvdbId).Where(m => m.ParseTerm == sceneMapping.ParseTerm).Append(sceneMapping);
+
+            return sameName.All(m => m.Type == "XemService" &&
+                                     m.SceneOrigin != "tvdb" &&
+                                     m.SceneSeasonNumber == sceneMapping.SceneSeasonNumber)
+                ? 1
+                : null;
         }
 
         private void UpdateMappings()
