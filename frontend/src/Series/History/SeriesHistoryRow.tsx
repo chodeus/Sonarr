@@ -150,6 +150,7 @@ function SeriesHistoryRow({
         <Popover
           anchor={<Icon name={icons.INFO} />}
           accessibleLabel={detailsLabel}
+          anchorRole="img"
           title={title}
           body={
             <HistoryDetails

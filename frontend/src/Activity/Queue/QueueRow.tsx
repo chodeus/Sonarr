@@ -17,6 +17,7 @@ import EpisodeQuality from 'Episode/EpisodeQuality';
 import { useEpisodesWithIds } from 'Episode/useEpisode';
 import { icons, kinds, tooltipPositions } from 'Helpers/Props';
 import InteractiveImportModal from 'InteractiveImport/InteractiveImportModal';
+import GrabErrorIcon from 'InteractiveSearch/GrabErrorIcon';
 import Language from 'Language/Language';
 import { QualityModel } from 'Quality/Quality';
 import SeriesTitleLink from 'Series/SeriesTitleLink';
@@ -176,6 +177,7 @@ function QueueRow(props: QueueRowProps) {
     title,
   });
   const grabLabel = translate('GrabWithTitle', { title });
+  const grabButtonLabel = grabError ? `${grabLabel}: ${grabError}` : grabLabel;
   const removeFromQueueLabel = translate('RemoveFromQueueWithTitle', { title });
 
   return (
@@ -411,12 +413,16 @@ function QueueRow(props: QueueRowProps) {
                 />
               ) : null}
 
+              {isPending && grabError ? (
+                <GrabErrorIcon grabError={grabError} />
+              ) : null}
+
               {isPending ? (
                 <SpinnerIconButton
                   name={icons.DOWNLOAD}
                   kind={grabError ? kinds.DANGER : kinds.DEFAULT}
-                  title={grabLabel}
-                  aria-label={grabLabel}
+                  title={grabButtonLabel}
+                  aria-label={grabButtonLabel}
                   isSpinning={isGrabbing}
                   onPress={handleGrabPress}
                 />

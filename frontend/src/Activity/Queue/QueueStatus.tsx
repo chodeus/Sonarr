@@ -45,6 +45,7 @@ function QueueStatus(props: QueueStatusProps) {
     <Popover
       anchor={<Icon name={iconName} kind={iconKind} />}
       accessibleLabel={title}
+      anchorRole="img"
       title={title}
       body={
         hasWarning || hasError ? (

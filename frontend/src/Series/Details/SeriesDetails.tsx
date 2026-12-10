@@ -757,6 +757,7 @@ function SeriesDetails({ seriesId }: SeriesDetailsProps) {
 
                     <Tooltip
                       accessibleLabel={translate('SizeOnDisk')}
+                      anchorRole="group"
                       anchor={
                         <Label
                           className={styles.detailsLabel}

@@ -138,8 +138,40 @@ namespace NzbDrone.Core.Download
 
         private async Task<string> DownloadFromWebUrl(RemoteEpisode remoteEpisode, IIndexer indexer, string torrentUrl)
         {
-            byte[] torrentFile = null;
+            var (torrentFile, magnetUrl, redirectUrl) = await GetTorrentFile(remoteEpisode, indexer, torrentUrl);
 
+            // Followed outside GetTorrentFile's catch, so a download client's failure isn't turned into the indexer's (DownloadService records those)
+            if (magnetUrl != null)
+            {
+                return DownloadFromMagnetUrl(remoteEpisode, indexer, magnetUrl);
+            }
+
+            if (redirectUrl != null)
+            {
+                return await DownloadFromWebUrl(remoteEpisode, indexer, redirectUrl);
+            }
+
+            var filename = string.Format("{0}.torrent", FileNameBuilder.CleanFileName(remoteEpisode.Release.Title));
+            var hash = _torrentFileInfoReader.GetHashFromTorrentFile(torrentFile);
+
+            EnsureReleaseIsNotBlocklisted(remoteEpisode, indexer, hash);
+            EnsureTorrentDoesNotContainRejectedFiles(remoteEpisode, indexer, torrentFile);
+
+            var actualHash = AddFromTorrentFile(remoteEpisode, hash, filename, torrentFile);
+
+            if (actualHash.IsNotNullOrWhiteSpace() && hash != actualHash)
+            {
+                _logger.Debug(
+                    "{0} did not return the expected InfoHash for '{1}', Sonarr could potentially lose track of the download in progress.",
+                    Definition.Implementation,
+                    remoteEpisode.Release.DownloadUrl);
+            }
+
+            return actualHash;
+        }
+
+        private async Task<(byte[] TorrentFile, string MagnetUrl, string RedirectUrl)> GetTorrentFile(RemoteEpisode remoteEpisode, IIndexer indexer, string torrentUrl)
+        {
             try
             {
                 var request = indexer?.GetDownloadRequest(torrentUrl) ?? new HttpRequest(torrentUrl);
@@ -161,22 +193,22 @@ namespace NzbDrone.Core.Download
 
                     if (locationHeader != null)
                     {
-                        if (locationHeader.StartsWith("magnet:"))
+                        if (locationHeader.StartsWith("magnet:", StringComparison.Ordinal))
                         {
-                            return DownloadFromMagnetUrl(remoteEpisode, indexer, locationHeader);
+                            return (null, locationHeader, null);
                         }
 
                         request.Url += new HttpUri(locationHeader);
 
-                        return await DownloadFromWebUrl(remoteEpisode, indexer, request.Url.ToString());
+                        return (null, null, request.Url.ToString());
                     }
 
                     throw new WebException("Remote website tried to redirect without providing a location.");
                 }
 
-                torrentFile = response.ResponseData;
+                _logger.Debug("Downloading torrent for episode '{0}' finished ({1} bytes from {2})", remoteEpisode.Release.Title, response.ResponseData.Length, torrentUrl);
 
-                _logger.Debug("Downloading torrent for episode '{0}' finished ({1} bytes from {2})", remoteEpisode.Release.Title, torrentFile.Length, torrentUrl);
+                return (response.ResponseData, null, null);
             }
             catch (HttpException ex)
             {
@@ -203,24 +235,6 @@ namespace NzbDrone.Core.Download
 
                 throw new ReleaseDownloadException(remoteEpisode.Release, "Downloading torrent failed", ex);
             }
-
-            var filename = string.Format("{0}.torrent", FileNameBuilder.CleanFileName(remoteEpisode.Release.Title));
-            var hash = _torrentFileInfoReader.GetHashFromTorrentFile(torrentFile);
-
-            EnsureReleaseIsNotBlocklisted(remoteEpisode, indexer, hash);
-            EnsureTorrentDoesNotContainRejectedFiles(remoteEpisode, indexer, torrentFile);
-
-            var actualHash = AddFromTorrentFile(remoteEpisode, hash, filename, torrentFile);
-
-            if (actualHash.IsNotNullOrWhiteSpace() && hash != actualHash)
-            {
-                _logger.Debug(
-                    "{0} did not return the expected InfoHash for '{1}', Sonarr could potentially lose track of the download in progress.",
-                    Definition.Implementation,
-                    remoteEpisode.Release.DownloadUrl);
-            }
-
-            return actualHash;
         }
 
         private string DownloadFromMagnetUrl(RemoteEpisode remoteEpisode, IIndexer indexer, string magnetUrl)

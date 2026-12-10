@@ -124,9 +124,9 @@ namespace NzbDrone.Core.Instrumentation
             }
         }
 
-        private void SetSyslogParameters(string syslogServer, int syslogPort, LogLevel minimumLogLevel)
+        public static SyslogTarget CreateSyslogTarget(string syslogServer, int syslogPort, string appName)
         {
-            using var syslogTarget = new SyslogTarget();
+            var syslogTarget = new SyslogTarget();
 
             syslogTarget.Name = "syslogTarget";
             syslogTarget.MessageSend.Protocol = ProtocolType.Udp;
@@ -134,7 +134,15 @@ namespace NzbDrone.Core.Instrumentation
             syslogTarget.MessageSend.Udp.Server = syslogServer;
             syslogTarget.MessageSend.Retry.ConstantBackoff.BaseDelay = 500;
             syslogTarget.MessageCreation.Rfc = RfcNumber.Rfc5424;
-            syslogTarget.MessageCreation.Rfc5424.AppName = _configFileProvider.InstanceName;
+            syslogTarget.MessageCreation.Rfc5424.AppName = appName;
+            syslogTarget.Layout = new CleansingLayout(syslogTarget.Layout);
+
+            return syslogTarget;
+        }
+
+        private void SetSyslogParameters(string syslogServer, int syslogPort, LogLevel minimumLogLevel)
+        {
+            using var syslogTarget = CreateSyslogTarget(syslogServer, syslogPort, _configFileProvider.InstanceName);
 
             var loggingRule = new LoggingRule("*", minimumLogLevel, syslogTarget);
 

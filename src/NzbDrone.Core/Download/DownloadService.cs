@@ -77,6 +77,7 @@ namespace NzbDrone.Core.Download
             }
 
             var triedClients = new HashSet<int>();
+            var failures = new List<string>();
 
             foreach (var downloadClient in availableClients)
             {
@@ -100,11 +101,13 @@ namespace NzbDrone.Core.Download
                 {
                     _logger.Trace(ex, "Unable to add report to download client: {0}", downloadClient.Definition.Name);
                     triedClients.Add(downloadClient.Definition.Id);
+                    failures.Add($"{downloadClient.Definition.Name}: {ex.Message}");
                 }
                 catch (DownloadClientRejectedReleaseException ex)
                 {
                     _logger.Trace(ex, "Release rejected by download client: {0}", downloadClient.Definition.Name);
                     triedClients.Add(downloadClient.Definition.Id);
+                    failures.Add($"{downloadClient.Definition.Name}: {ex.Message}");
                 }
                 catch (Exception ex)
                 {
@@ -116,10 +119,12 @@ namespace NzbDrone.Core.Download
 
                     _logger.Trace(ex, "Unable to add report to download client: {0}", downloadClient.Definition.Name);
                     triedClients.Add(downloadClient.Definition.Id);
+                    failures.Add($"{downloadClient.Definition.Name}: {ex.Message}");
                 }
             }
 
-            throw new DownloadClientUnavailableException("All '{0}' download clients failed", remoteEpisode.Release.DownloadProtocol);
+            // The reasons go in as an argument: a message with braces would break the format
+            throw new DownloadClientUnavailableException("All '{0}' download clients failed: {1}", remoteEpisode.Release.DownloadProtocol, string.Join("; ", failures));
         }
 
         private async Task DownloadReport(RemoteEpisode remoteEpisode, IDownloadClient downloadClient)

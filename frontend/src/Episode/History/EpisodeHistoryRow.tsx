@@ -119,6 +119,7 @@ function EpisodeHistoryRow({
         <Popover
           anchor={<Icon name={icons.INFO} />}
           accessibleLabel={detailsLabel}
+          anchorRole="img"
           title={getTitle(eventType)}
           body={
             <HistoryDetails

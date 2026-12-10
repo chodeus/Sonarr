@@ -285,13 +285,18 @@ namespace NzbDrone.Core.Download.Clients.Deluge
             }
             catch (WebException ex)
             {
-                if (ex.Status == WebExceptionStatus.TrustFailure)
-                {
-                    throw new DownloadClientUnavailableException("Unable to connect to Deluge, certificate validation failed.", ex);
-                }
-
-                throw new DownloadClientUnavailableException("Unable to connect to Deluge, please check your settings", ex);
+                throw ConnectionFailure(ex);
             }
+        }
+
+        private static DownloadClientUnavailableException ConnectionFailure(WebException ex)
+        {
+            if (ex.Status == WebExceptionStatus.TrustFailure)
+            {
+                return new DownloadClientUnavailableException("Unable to connect to Deluge, certificate validation failed.", ex);
+            }
+
+            return new DownloadClientUnavailableException("Unable to connect to Deluge, please check your settings", ex);
         }
 
         private void VerifyResponse<TResult>(JsonRpcResponse<TResult> response)
@@ -314,7 +319,21 @@ namespace NzbDrone.Core.Download.Clients.Deluge
                 _authCookieCache.Remove(authKey);
 
                 var authLoginRequest = requestBuilder.Call("auth.login", settings.Password).Build();
-                var response = _httpClient.Execute(authLoginRequest);
+                HttpResponse response;
+
+                try
+                {
+                    response = _httpClient.Execute(authLoginRequest);
+                }
+                catch (HttpException ex)
+                {
+                    throw new DownloadClientException("Unable to connect to Deluge, please check your settings", ex);
+                }
+                catch (WebException ex)
+                {
+                    throw ConnectionFailure(ex);
+                }
+
                 var result = Json.Deserialize<JsonRpcResponse<bool>>(response.Content);
                 if (!result.Result)
                 {
