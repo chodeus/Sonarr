@@ -10,7 +10,7 @@ function getErrorMessage(
   }
 
   if (error instanceof ApiError) {
-    if (!error.statusBody) {
+    if (!error.statusBody?.message) {
       return fallbackErrorMessage;
     }
 

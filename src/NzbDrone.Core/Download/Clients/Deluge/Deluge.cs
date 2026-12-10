@@ -42,16 +42,7 @@ namespace NzbDrone.Core.Download.Clients.Deluge
             if (Settings.TvImportedCategory.IsNotNullOrWhiteSpace() &&
                 Settings.TvImportedCategory != Settings.TvCategory)
             {
-                try
-                {
-                    _proxy.SetTorrentLabel(downloadClientItem.DownloadId.ToLower(), Settings.TvImportedCategory, Settings);
-                }
-                catch (DownloadClientUnavailableException)
-                {
-                    _logger.Warn("Failed to set torrent post-import label \"{0}\" for {1} in Deluge. Does the label exist?",
-                        Settings.TvImportedCategory,
-                        downloadClientItem.Title);
-                }
+                _proxy.SetTorrentLabel(downloadClientItem.DownloadId.ToLower(), Settings.TvImportedCategory, Settings);
             }
         }
 
@@ -286,10 +277,11 @@ namespace NzbDrone.Core.Download.Clients.Deluge
 
                 return new NzbDroneValidationFailure("Password", _localizationService.GetLocalizedString("DownloadClientValidationAuthenticationFailure"));
             }
-            catch (WebException ex)
+            catch (DownloadClientUnavailableException ex) when (ex.InnerException is WebException webException)
             {
+                // DelugeProxy wraps each WebException (ConnectionFailure)
                 _logger.Error(ex, "Unable to test connection");
-                switch (ex.Status)
+                switch (webException.Status)
                 {
                     case WebExceptionStatus.ConnectFailure:
                         return new NzbDroneValidationFailure("Host", _localizationService.GetLocalizedString("DownloadClientValidationUnableToConnect", new Dictionary<string, object> { { "clientName", Name } }))
@@ -307,7 +299,7 @@ namespace NzbDrone.Core.Download.Clients.Deluge
                             DetailedDescription = _localizationService.GetLocalizedString("DownloadClientValidationSslConnectFailureDetail", new Dictionary<string, object> { { "clientName", Name } })
                         };
                     default:
-                        return new NzbDroneValidationFailure(string.Empty, _localizationService.GetLocalizedString("DownloadClientValidationUnknownException", new Dictionary<string, object> { { "exception", ex.Message } }));
+                        return new NzbDroneValidationFailure(string.Empty, _localizationService.GetLocalizedString("DownloadClientValidationUnknownException", new Dictionary<string, object> { { "exception", webException.Message } }));
                 }
             }
             catch (Exception ex)
