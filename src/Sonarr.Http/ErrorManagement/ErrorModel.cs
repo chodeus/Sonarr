@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
+using NzbDrone.Common.Instrumentation;
 using NzbDrone.Common.Serializer;
 using Sonarr.Http.Exceptions;
 
@@ -8,9 +9,28 @@ namespace Sonarr.Http.ErrorManagement
 {
     public class ErrorModel
     {
-        public string Message { get; set; }
-        public string Description { get; set; }
-        public object Content { get; set; }
+        private string _message;
+        private string _description;
+        private object _content;
+
+        // Cleansed on set, so an answer masks keys and passkeys whichever pipeline branch built it.
+        public string Message
+        {
+            get => _message;
+            set => _message = CleanseLogMessage.Cleanse(value);
+        }
+
+        public string Description
+        {
+            get => _description;
+            set => _description = CleanseLogMessage.Cleanse(value);
+        }
+
+        public object Content
+        {
+            get => _content;
+            set => _content = value is string text ? CleanseLogMessage.Cleanse(text) : value;
+        }
 
         public ErrorModel(ApiException exception)
         {
