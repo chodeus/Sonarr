@@ -126,7 +126,13 @@ function DoughnutChart({ title, items }: DoughnutChartProps) {
         tooltip: {
           callbacks: {
             label: (context: TooltipItem<'doughnut'>) => {
-              const total = items.reduce((acc, item) => acc + item.value, 0);
+              const total = items.reduce(
+                (acc, item, index) =>
+                  context.chart.getDataVisibility(index)
+                    ? acc + item.value
+                    : acc,
+                0
+              );
               const percentage = total
                 ? Math.round((context.parsed / total) * 100)
                 : 0;
