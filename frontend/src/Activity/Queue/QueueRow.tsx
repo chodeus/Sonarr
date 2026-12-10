@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import ProtocolLabel from 'Activity/Queue/ProtocolLabel';
 import { useSelect } from 'App/Select/SelectContext';
+import ActionErrorIcon from 'Components/ActionErrorIcon';
 import IconButton from 'Components/Link/IconButton';
 import SpinnerIconButton from 'Components/Link/SpinnerIconButton';
 import ProgressBar from 'Components/ProgressBar';
@@ -17,7 +18,6 @@ import EpisodeQuality from 'Episode/EpisodeQuality';
 import { useEpisodesWithIds } from 'Episode/useEpisode';
 import { icons, kinds, tooltipPositions } from 'Helpers/Props';
 import InteractiveImportModal from 'InteractiveImport/InteractiveImportModal';
-import GrabErrorIcon from 'InteractiveSearch/GrabErrorIcon';
 import Language from 'Language/Language';
 import { QualityModel } from 'Quality/Quality';
 import SeriesTitleLink from 'Series/SeriesTitleLink';
@@ -38,6 +38,7 @@ import formatCustomFormatScore from 'Utilities/Number/formatCustomFormatScore';
 import translate from 'Utilities/String/translate';
 import EpisodeCellContent from './EpisodeCellContent';
 import EpisodeTitleCellContent from './EpisodeTitleCellContent';
+import isPendingQueueStatus from './isPendingQueueStatus';
 import QueueStatusCell from './QueueStatusCell';
 import RemoveQueueItemModal from './RemoveQueueItemModal';
 import TimeLeftCell from './TimeLeftCell';
@@ -71,7 +72,7 @@ interface QueueRowProps {
   timeLeft?: string;
   size: number;
   sizeLeft: number;
-  isRemoving?: boolean;
+  isBusy: boolean;
   columns: Column[];
   onQueueRowModalOpenOrClose: (isOpen: boolean) => void;
 }
@@ -104,6 +105,7 @@ function QueueRow(props: QueueRowProps) {
     timeLeft,
     size,
     sizeLeft,
+    isBusy,
     columns,
     onQueueRowModalOpenOrClose,
   } = props;
@@ -112,7 +114,7 @@ function QueueRow(props: QueueRowProps) {
   const episodes = useEpisodesWithIds(episodeIds);
   const { showRelativeDates, shortDateFormat, longDateFormat, timeFormat } =
     useUiSettingsValues();
-  const { removeQueueItem, isRemoving } = useRemoveQueueItem(id);
+  const { removeQueueItem, isRemoving, removeError } = useRemoveQueueItem(id);
   const { grabQueueItem, isGrabbing, grabError } = useGrabQueueItem(id);
   const { toggleSelected, useIsSelected } = useSelect<Queue>();
   const isSelected = useIsSelected(id);
@@ -171,14 +173,16 @@ function QueueRow(props: QueueRowProps) {
   const progress = 100 - (sizeLeft / size) * 100;
   const showInteractiveImport =
     status === 'completed' && trackedDownloadStatus === 'warning';
-  const isPending =
-    status === 'delay' || status === 'downloadClientUnavailable';
+  const isPending = isPendingQueueStatus(status);
   const interactiveImportLabel = translate('InteractiveImportWithTitle', {
     title,
   });
   const grabLabel = translate('GrabWithTitle', { title });
   const grabButtonLabel = grabError ? `${grabLabel}: ${grabError}` : grabLabel;
   const removeFromQueueLabel = translate('RemoveFromQueueWithTitle', { title });
+  const removeButtonLabel = removeError
+    ? `${removeFromQueueLabel}: ${removeError}`
+    : removeFromQueueLabel;
 
   return (
     <TableRow>
@@ -414,7 +418,10 @@ function QueueRow(props: QueueRowProps) {
               ) : null}
 
               {isPending && grabError ? (
-                <GrabErrorIcon grabError={grabError} />
+                <ActionErrorIcon
+                  error={grabError}
+                  label={translate('InteractiveSearchGrabError')}
+                />
               ) : null}
 
               {isPending ? (
@@ -423,15 +430,25 @@ function QueueRow(props: QueueRowProps) {
                   kind={grabError ? kinds.DANGER : kinds.DEFAULT}
                   title={grabButtonLabel}
                   aria-label={grabButtonLabel}
+                  isDisabled={isBusy}
                   isSpinning={isGrabbing}
                   onPress={handleGrabPress}
                 />
               ) : null}
 
+              {removeError ? (
+                <ActionErrorIcon
+                  error={removeError}
+                  label={translate('RemoveFromQueueError')}
+                />
+              ) : null}
+
               <SpinnerIconButton
                 name={icons.REMOVE}
-                title={removeFromQueueLabel}
-                aria-label={removeFromQueueLabel}
+                kind={removeError ? kinds.DANGER : kinds.DEFAULT}
+                title={removeButtonLabel}
+                aria-label={removeButtonLabel}
+                isDisabled={isBusy}
                 isSpinning={isRemoving}
                 onPress={handleRemoveQueueItemPress}
               />
