@@ -11,6 +11,7 @@ using NzbDrone.Core.ThingiProvider;
 using NzbDrone.Core.ThingiProvider.Events;
 using NzbDrone.Core.Validation;
 using NzbDrone.SignalR;
+using Sonarr.Http.ErrorManagement;
 using Sonarr.Http.REST;
 using Sonarr.Http.REST.Attributes;
 
@@ -244,6 +245,7 @@ namespace Sonarr.Api.V5.Provider
 
                 validationFailures.AddRange(definition.Settings.Validate().Errors);
                 validationFailures.AddRange(_providerFactory.Test(definition).Errors);
+                ValidationAnswer.Cleanse(validationFailures);
 
                 result.Add(new ProviderTestAllResult
                 {
