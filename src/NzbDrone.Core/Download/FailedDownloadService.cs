@@ -14,6 +14,7 @@ namespace NzbDrone.Core.Download
     {
         void MarkAsFailed(int historyId, string message = null, string source = null, bool skipRedownload = false);
         void MarkAsFailed(TrackedDownload trackedDownload, string message = null, string source = null, bool skipRedownload = false);
+        bool CanMarkAsFailed(TrackedDownload trackedDownload);
         void Check(TrackedDownload trackedDownload);
         void ProcessFailed(TrackedDownload trackedDownload);
     }
@@ -81,6 +82,11 @@ namespace NzbDrone.Core.Download
             }
 
             throw new InvalidOperationException("Unable to mark download as failed, no grabbed history available");
+        }
+
+        public bool CanMarkAsFailed(TrackedDownload trackedDownload)
+        {
+            return GetGrabbedHistory(trackedDownload.DownloadItem.DownloadId).Any();
         }
 
         public void Check(TrackedDownload trackedDownload)

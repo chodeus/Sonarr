@@ -253,6 +253,29 @@ namespace Sonarr.Http.Test.ErrorManagement
         }
 
         [Test]
+        public void should_log_the_exception_only_with_a_grab_failure_it_warns_about()
+        {
+            var exceptions = new MemoryTarget { Layout = "${level}|${exception:format=Type}" };
+            LogManager.Configuration.AddRuleForAllLevels(exceptions);
+            LogManager.ReconfigExistingLoggers();
+
+            try
+            {
+                GrabFailure.Translate(new ReleaseBlockedException(_release, "Release previously added to blocklist"), TestLogger);
+                GrabFailure.Translate(new ReleaseUnavailableException(_release, "Downloading torrent failed"), TestLogger);
+                GrabFailure.Translate(new InvalidNzbException("Invalid NZB: No files [{0}]", "Show.Name.S01E05.nzb"), TestLogger);
+            }
+            finally
+            {
+                LogManager.Configuration.LoggingRules.Remove(LogManager.Configuration.LoggingRules.Single(r => r.Targets.Contains(exceptions)));
+                LogManager.ReconfigExistingLoggers();
+            }
+
+            exceptions.Logs.Where(l => !l.StartsWith("Trace|")).Should().Equal("Info|", "Debug|", "Warn|NzbDrone.Core.Download.InvalidNzbException");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
         public async Task should_not_log_a_grab_failure_the_release_endpoint_translated_again()
         {
             var translated = GrabFailure.Translate(new ReleaseBlockedException(_release, "Release previously added to blocklist"), TestLogger);

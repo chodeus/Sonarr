@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 using NLog;
 using NLog.Config;
 using NLog.Targets;
@@ -17,6 +18,8 @@ namespace NzbDrone.Test.Common
 
         protected static void InitLogging()
         {
+            // NzbDroneLogger's static ctor replaces the config: run it first, or the first test's TestLogger call drops ExceptionVerification
+            RuntimeHelpers.RunClassConstructor(typeof(NzbDroneLogger).TypeHandle);
             new StartupContext();
 
             if (LogManager.Configuration == null || LogManager.Configuration.AllTargets.None(c => c is ExceptionVerification))
