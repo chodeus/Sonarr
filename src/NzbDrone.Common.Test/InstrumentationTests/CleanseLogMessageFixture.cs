@@ -1,4 +1,6 @@
 using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using FluentAssertions;
 using NLog;
 using NUnit.Framework;
@@ -58,6 +60,26 @@ namespace NzbDrone.Common.Test.InstrumentationTests
 
         // Download Station
         [TestCase(@"webapi/entry.cgi?api=(removed)&version=2&method=login&account=01233210&passwd=mySecret&format=sid&session=DownloadStation")]
+        [TestCase(@"HTTP request failed: [500:InternalServerError] [GET] at [http://127.0.0.1:5000/webapi/entry.cgi?_sid=mySecret&api=SYNO.DownloadStation2.Task&version=2&method=create]")]
+        [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2F127.0.0.1%3A5000%2Fwebapi%2Fentry.cgi%3F_sid%3DmySecret%26api%3DSYNO.DownloadStation2.Task")]
+        [TestCase(@"HTTP request failed: [500:InternalServerError] [GET] at [http://127.0.0.1:5000/webapi/entry.cgi?_sid=%2BmySecret&api=SYNO.DownloadStation2.Task]")]
+        [TestCase(@"HTTP request failed: [500:InternalServerError] [GET] at [http://127.0.0.1:5000/webapi/entry.cgi?_sid=01233210%2BmySecret&api=SYNO.DownloadStation2.Task]")]
+        [TestCase(@"HTTP request failed: [500:InternalServerError] [GET] at [http://127.0.0.1:5000/webapi/entry.cgi?_sid=01233210%26mySecret&api=SYNO.DownloadStation2.Task]")]
+        [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2F127.0.0.1%3A5000%2Fwebapi%2Fentry.cgi%3F_sid%3D01233210%252BmySecret%26api%3DSYNO.DownloadStation2.Task")]
+        [TestCase(@"Response content (64 bytes): {""data"":{""is_portal_port"":false,""sid"":""mySecret""},""success"":true}")]
+
+        // NzbVortex
+        [TestCase(@"HTTP request failed: [500:InternalServerError] [GET] at [http://127.0.0.1:4321/api/nzb/add?sessionid=mySecret&name=Show]")]
+        [TestCase(@"Response content (52 bytes): {""loginResult"":""successful"",""sessionID"":""mySecret""}")]
+        [TestCase(@"Response content (88 bytes): {""error"":""bad request"",""url"":""http://127.0.0.1:4321/api/nzb/add?name=Show\u0026sessionid=mySecret""}")]
+        [TestCase(@"{""url"":""http://127.0.0.1:5000/webapi/entry.cgi?api=SYNO.DownloadStation2.Task\u0026_sid=mySecret""}")]
+
+        // JSON-escaped query separators
+        [TestCase(@"{""url"":""http://xxx.yyy/api?a=1\u0026ma_username=mySecret\u0026b=2""}")]
+        [TestCase(@"{""url"":""http://xxx.yyy/api?my_password=mySecret\u0026b=2""}")]
+        [TestCase(@"{""url"":""http://xxx.yyy/api?access_token=mySecret\u0026b=2""}")]
+        [TestCase(@"{""url"":""https://xxx.yyy/announce.php?torrent_pass=mySecret\u0026size=1""}")]
+        [TestCase(@"{""url"":""http://plex:32400/library?X-Plex-Token=mySecret\u0026X-Plex-Client-Identifier=01233210""}")]
 
         // BroadcastheNet
         [TestCase(@"method: ""getTorrents"", ""params"": [ ""mySecret"",")]
@@ -88,6 +110,32 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         [TestCase(@"tracker"":""https://xxx.yyy/announce/9pr04sg601233210IMAveQL2tyu8xyui""}")]
         [TestCase(@"tracker"":""https://xxx.yyy/announce.php?passkey=9pr04sg601233210IMAveQL2tyu8xyui""}")]
         [TestCase(@"tracker"":""http://xxx.yyy/announce.php?passkey=9pr04sg601233210IMAveQL2tyu8xyui"",""info"":""http://xxx.yyy/info?a=b""")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3a%2f%2fxxx.yyy%2fannounce.php%3fpasskey%3dmySecret")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3a%2f%2fxxx.yyy%2fannounce.php%3ftorrent_pass%3dmySecret")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce%3Fuid%3D7%26passkey%3DmySecret%26size%3D1")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fajax.php%3Faction%3Ddownload%26authkey%3DmySecret%26torrent_pass%3D01233210")]
+        [TestCase(@"https://prowlarr.yyy/1/download?link=https%3A%2F%2Findexer.yyy%2Fapi%3Ft%3Dget%26apikey%3Dab%2BmySecret%26id%3D5")]
+        [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2Fsabnzbd%3A8080%2Fapi%3Fmode%3Daddurl%26ma_username%3DmySecret%26ma_password%3D01233210")]
+        [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2Fplex%3A32400%2Flibrary%3FX-Plex-Token%3DmySecret%26X-Plex-Client-Identifier%3D01233210")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2FmySecret%3A01233210%40xxx.yyy%2Fannounce")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=http%3A%2F%2FmySecret%3A01233210@192.168.1.5%3A6969%2Fannounce")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fuser%3Apa%2540ss%26mySecret%40xxx.yyy%2Fannounce")]
+        [TestCase(@"Unable to connect to tracker http://mySecret:01233210@192.168.1.5:6969/announce")]
+        [TestCase(@"Unable to connect to tracker http://mySecret:01233210@xxx.yyy/announce")]
+        [TestCase(@"""DownloadURL"":""https:\/\/mySecret:01233210@xxx.yyy\/announce""")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2FmySecret%3A01233210%26token%3Dx%40xxx.yyy%2Fannounce")]
+        [TestCase(@"Unable to connect to tracker http://mySecret:01233210&token=x@xxx.yyy/announce")]
+        [TestCase(@"Unable to connect to tracker http://user:01233210&tr=mySecret@xxx.yyy/announce")]
+        [TestCase(@"{""magnet"":""magnet:?xt=urn:btih:abc"",""tracker"":""http://user:01233210&dn=mySecret@xxx.yyy/announce""}")]
+        [TestCase(@"Unable to connect to tracker http://user:01233210@mySecret@localhost/announce")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=http%3A%2F%2Fuser%3A01233210%40mySecret%40xxx.yyy%2Fannounce")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce?passkey%3DmySecret%26size%3D1")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce?uid%3D7&passkey%3DmySecret")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce%3Fpasskey=mySecret%26size%3D1")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce%3Fuid%3D7%26torrent_pass=mySecret")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce%3Faccess_token%3DmySecret")]
+        [TestCase(@"Deluge failed to add magnet magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Fxxx.yyy%2Fannounce%3Fuid%3D7%26x-auth-token%3DmySecret")]
+        [TestCase(@"https://proxy.yyy/?url=http%3A%2F%2Fsabnzbd%3A8080%2Fapi%3Fmode%3Daddurl%26ma_passwrd%3DmySecret")]
 
         // Webhooks - Notifiarr
         [TestCase(@"https://xxx.yyy/api/v1/notification/sonarr/9pr04sg6-0123-3210-imav-eql2tyu8xyui")]
@@ -110,6 +158,11 @@ namespace NzbDrone.Common.Test.InstrumentationTests
         }
 
         [TestCase(@"[Info] MigrationController: *** Migrating Database=sonarr-main;Host=postgres14;Username=mySecret;Password=mySecret;Port=5432;token=mySecret;Enlist=False&username=mySecret;mypassword=mySecret;mypass=shouldkeep1;test_token=mySecret;password=123%@%_@!#^#@;use_password=mySecret;get_token=shouldkeep2;usetoken=shouldkeep3;passwrd=mySecret;")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3a%2f%2fxxx.yyy%2fannounce%3fmypass%3dshouldkeep1%26get_token%3dshouldkeep2%26usetoken%3dshouldkeep3%26passkey%3dmySecret")]
+        [TestCase(@"{""url"":""http://xxx.yyy/api?a=1&access_token=mySecret"",""a"":""shouldkeep1"",""b"":""shouldkeep2"",""c"":""shouldkeep3""}")]
+        [TestCase(@"{""url"":""http://xxx.yyy/api?a=1&ma_password=mySecret"",""a"":""shouldkeep1"",""b"":""shouldkeep2"",""c"":""shouldkeep3""}")]
+        [TestCase(@"Unable to reach https://xxx.yyy/announce.php?torrent_pass=mySecret shouldkeep1 shouldkeep2 shouldkeep3")]
+        [TestCase(@"Unable to reach http://plex:32400/library?X-Plex-Token=mySecret"",""a"":""shouldkeep1"",""b"":""shouldkeep2"",""c"":""shouldkeep3")]
         public void should_keep_message(string message)
         {
             var cleansedMessage = CleanseLogMessage.Cleanse(message);
@@ -121,6 +174,31 @@ namespace NzbDrone.Common.Test.InstrumentationTests
             cleansedMessage.Should().Contain("shouldkeep1");
             cleansedMessage.Should().Contain("shouldkeep2");
             cleansedMessage.Should().Contain("shouldkeep3");
+        }
+
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=udp%3A%2F%2Ftracker.yyy%3A1337&dn=Show%40Group")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy%2Fu%40ser")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy%3Fu%3Dme%40x")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy%23me%40x")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy/u%40ser")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy?u%3Dme%40x")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.yyy#me%40x")]
+        [TestCase(@"http://tracker.yyy:6969/u@ser")]
+        [TestCase(@"http://tracker.yyy:6969?u=me@x")]
+        [TestCase(@"http://tracker.yyy:6969#me@x")]
+        [TestCase(@"Unable to reach http://tracker.yyy:6969 for me@x")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=udp://tracker.yyy:6969&dn=Show@Group")]
+        [TestCase(@"magnet:?xt=urn:btih:abc&tr=udp://tracker.yyy:6969&tr=udp://other.yyy:1337&x.pe=1.2.3.4@x")]
+        public void should_keep_the_host_when_the_at_sign_comes_after_it(string message)
+        {
+            CleanseLogMessage.Cleanse(message).Should().Be(message);
+        }
+
+        [Test]
+        public void should_stop_a_session_id_at_a_json_escaped_separator()
+        {
+            CleanseLogMessage.Cleanse(@"""url"":""http://127.0.0.1:4321/api/nzb/add?sessionid=mySecret\u0026name=Show""")
+                .Should().Be(@"""url"":""http://127.0.0.1:4321/api/nzb/add?sessionid=(removed)\u0026name=Show""");
         }
 
         [TestCase(@"Some message (from 32.2.3.5 user agent)")]
@@ -177,6 +255,25 @@ namespace NzbDrone.Common.Test.InstrumentationTests
             var cleansedMessage = CleanseLogMessage.Cleanse(message);
 
             cleansedMessage.Should().NotContain("timed out");
+        }
+
+        [Test]
+        public void should_keep_a_url_authority_full_of_ampersands_without_timing_out()
+        {
+            var message = "Unable to reach http://host" + string.Concat(Enumerable.Repeat("&a", 64)) + " in time";
+
+            CleanseLogMessage.Cleanse(message).Should().Be(message);
+        }
+
+        [Test]
+        public void should_build_every_case_insensitive_rule_culture_invariant()
+        {
+            // IgnoreCase follows the culture a rule is built under: under tr-TR, "APIKEY" and "Identifier" miss their lower-case keys
+            var rules = (Regex[])typeof(CleanseLogMessage).GetField("CleansingRules", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+
+            rules.Where(r => r.Options.HasFlag(RegexOptions.IgnoreCase))
+                 .Should().NotBeEmpty()
+                 .And.OnlyContain(r => r.Options.HasFlag(RegexOptions.CultureInvariant));
         }
     }
 }

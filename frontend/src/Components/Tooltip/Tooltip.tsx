@@ -29,6 +29,8 @@ const VIEWPORT_PADDING = 10;
 
 export interface TooltipProps {
   accessibleLabel?: string;
+  // Give one with accessibleLabel: a span without a role can't carry a name
+  anchorRole?: 'group' | 'img';
   className?: string;
   bodyClassName?: string;
   anchor: React.ReactNode;
@@ -44,6 +46,7 @@ export interface TooltipProps {
 function Tooltip(props: TooltipProps) {
   const {
     accessibleLabel,
+    anchorRole,
     className,
     bodyClassName = styles.body,
     anchor,
@@ -136,7 +139,7 @@ function Tooltip(props: TooltipProps) {
         ref={refs.setReference}
         {...getReferenceProps({
           'aria-label': accessibleLabel,
-          role: contentRole === 'dialog' ? 'button' : undefined,
+          role: contentRole === 'dialog' ? 'button' : anchorRole,
           tabIndex: isAnchorFocusable ? 0 : undefined,
         })}
         className={classNames(styles.reference, className)}

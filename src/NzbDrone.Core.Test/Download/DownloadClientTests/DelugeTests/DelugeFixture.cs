@@ -1,14 +1,21 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
+using NLog;
 using NUnit.Framework;
+using NzbDrone.Common.Cache;
 using NzbDrone.Common.Http;
 using NzbDrone.Core.Download;
+using NzbDrone.Core.Download.Clients;
 using NzbDrone.Core.Download.Clients.Deluge;
+using NzbDrone.Core.Localization;
 using NzbDrone.Core.MediaFiles.TorrentInfo;
+using NzbDrone.Core.Validation;
 using NzbDrone.Test.Common;
 
 namespace NzbDrone.Core.Test.Download.DownloadClientTests.DelugeTests
@@ -363,6 +370,137 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.DelugeTests
             Subject.GetItems();
             Mocker.GetMock<IDelugeProxy>()
                   .Verify(v => v.ReconnectToDaemon(It.IsAny<DelugeSettings>()), Times.Exactly(2));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Download_should_fail_as_deluge_when_its_login_fails_after_the_indexer_redirects_to_a_magnet(bool viaAnotherUrl)
+        {
+            GivenIndexerRedirectsToMagnet(viaAnotherUrl);
+            GivenRealDelugeProxy();
+
+            Mocker.GetMock<IHttpClient>()
+                  .Setup(s => s.Execute(It.IsAny<HttpRequest>()))
+                  .Returns<HttpRequest>(r => throw new HttpException(new HttpResponse(r, new HttpHeader(), Array.Empty<byte>(), HttpStatusCode.ServiceUnavailable)));
+
+            var exception = Assert.ThrowsAsync<DownloadClientException>(() => Subject.Download(CreateRemoteEpisode(), CreateIndexer()));
+
+            exception.Message.Should().Be("Unable to connect to Deluge, please check your settings");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Download_should_fail_as_deluge_when_its_login_cannot_validate_its_certificate(bool viaAnotherUrl)
+        {
+            GivenIndexerRedirectsToMagnet(viaAnotherUrl);
+            GivenRealDelugeProxy();
+
+            Mocker.GetMock<IHttpClient>()
+                  .Setup(s => s.Execute(It.IsAny<HttpRequest>()))
+                  .Throws(new WebException("The remote certificate is invalid", WebExceptionStatus.TrustFailure));
+
+            var exception = Assert.ThrowsAsync<DownloadClientUnavailableException>(() => Subject.Download(CreateRemoteEpisode(), CreateIndexer()));
+
+            exception.Message.Should().Be("Unable to connect to Deluge, certificate validation failed.");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Download_should_not_blame_the_indexer_for_the_client_failing_after_the_indexer_redirects_to_a_magnet(bool viaAnotherUrl)
+        {
+            GivenIndexerRedirectsToMagnet(viaAnotherUrl);
+
+            Mocker.GetMock<IDelugeProxy>()
+                  .Setup(s => s.AddTorrentFromMagnet(It.IsAny<string>(), It.IsAny<DelugeSettings>()))
+                  .Throws(new WebException("Connection refused"));
+
+            var exception = Assert.ThrowsAsync<WebException>(() => Subject.Download(CreateRemoteEpisode(), CreateIndexer()));
+
+            exception.Message.Should().Be("Connection refused");
+        }
+
+        [TestCase(WebExceptionStatus.ConnectionClosed, "UseSsl", "DownloadClientValidationVerifySsl", "DownloadClientValidationVerifySslDetail")]
+        [TestCase(WebExceptionStatus.SecureChannelFailure, "UseSsl", "DownloadClientValidationSslConnectFailure", "DownloadClientValidationSslConnectFailureDetail")]
+        [TestCase(WebExceptionStatus.ConnectFailure, "Host", "DownloadClientValidationUnableToConnect", "DownloadClientValidationUnableToConnectDetail")]
+        [TestCase(WebExceptionStatus.TrustFailure, "", "DownloadClientValidationUnknownException", null)]
+        public void Test_should_name_the_setting_to_check_when_deluge_cannot_be_reached_at_login(WebExceptionStatus status, string propertyName, string message, string detail)
+        {
+            GivenRealDelugeProxy();
+            GivenLocalizedPhrases();
+
+            Mocker.GetMock<IHttpClient>()
+                  .Setup(s => s.Execute(It.IsAny<HttpRequest>()))
+                  .Throws(new WebException("Login failed", status));
+
+            var failure = Subject.Test().Errors.Should().ContainSingle().Which.As<NzbDroneValidationFailure>();
+
+            failure.PropertyName.Should().Be(propertyName);
+            failure.ErrorMessage.Should().Be(message);
+            failure.DetailedDescription.Should().Be(detail);
+            ExceptionVerification.ExpectedErrors(1);
+        }
+
+        [Test]
+        public void MarkItemAsImported_should_fail_when_deluge_cannot_be_reached()
+        {
+            GivenRealDelugeProxy();
+
+            var settings = (DelugeSettings)Subject.Definition.Settings;
+            settings.TvCategory = "tv-sonarr";
+            settings.TvImportedCategory = "tv-imported";
+
+            Mocker.GetMock<IHttpClient>()
+                  .Setup(s => s.Execute(It.IsAny<HttpRequest>()))
+                  .Throws(new WebException("Connection refused", WebExceptionStatus.ConnectFailure));
+
+            var exception = Assert.Throws<DownloadClientUnavailableException>(() => Subject.MarkItemAsImported(new DownloadClientItem { DownloadId = "HASH", Title = _title }));
+
+            exception.Message.Should().Be("Unable to connect to Deluge, please check your settings");
+        }
+
+        private void GivenRealDelugeProxy()
+        {
+            var proxy = new DelugeProxy(new CacheManager(), Mocker.Resolve<IHttpClient>(), Mocker.Resolve<Logger>());
+            var mock = Mocker.GetMock<IDelugeProxy>();
+
+            mock.Setup(s => s.AddTorrentFromMagnet(It.IsAny<string>(), It.IsAny<DelugeSettings>()))
+                .Returns<string, DelugeSettings>((magnet, settings) => proxy.AddTorrentFromMagnet(magnet, settings));
+
+            mock.Setup(s => s.GetVersion(It.IsAny<DelugeSettings>()))
+                .Returns<DelugeSettings>(proxy.GetVersion);
+
+            mock.Setup(s => s.SetTorrentLabel(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DelugeSettings>()))
+                .Callback<string, string, DelugeSettings>(proxy.SetTorrentLabel);
+        }
+
+        private void GivenLocalizedPhrases()
+        {
+            var localization = Mocker.GetMock<ILocalizationService>();
+
+            localization.Setup(s => s.GetLocalizedString(It.IsAny<string>()))
+                        .Returns<string>(phrase => phrase);
+
+            localization.Setup(s => s.GetLocalizedString(It.IsAny<string>(), It.IsAny<Dictionary<string, object>>()))
+                        .Returns<string, Dictionary<string, object>>((phrase, _) => phrase);
+        }
+
+        private void GivenIndexerRedirectsToMagnet(bool viaAnotherUrl)
+        {
+            const string magnet = "magnet:?xt=urn:btih:ZPBPA2P6ROZPKRHK44D5OW6NHXU5Z6KR&tr=udp";
+            const string anotherUrl = "http://test.sonarr.tv/redirected.torrent";
+
+            GivenRedirect(_downloadUrl, viaAnotherUrl ? anotherUrl : magnet);
+            GivenRedirect(anotherUrl, magnet);
+        }
+
+        private void GivenRedirect(string url, string location)
+        {
+            var httpHeader = new HttpHeader();
+            httpHeader["Location"] = location;
+
+            Mocker.GetMock<IHttpClient>()
+                  .Setup(s => s.GetAsync(It.Is<HttpRequest>(r => r.Url.FullUri == url)))
+                  .ReturnsAsync((HttpRequest r, CancellationToken _) => new HttpResponse(r, httpHeader, Array.Empty<byte>(), HttpStatusCode.SeeOther));
         }
     }
 }

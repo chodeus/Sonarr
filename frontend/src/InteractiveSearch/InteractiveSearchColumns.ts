@@ -7,7 +7,7 @@ const COLUMN_WIDTHS = {
   peers: 130,
   quality: 170,
   score: 64,
-  actions: 76,
+  actions: 82,
 };
 
 const COLUMN_GAP = 16;

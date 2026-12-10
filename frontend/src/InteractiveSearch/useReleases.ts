@@ -20,6 +20,7 @@ import { CustomFormat } from 'Settings/CustomFormats/CustomFormats/useCustomForm
 import Rejection from 'typings/Rejection';
 import sortByProp from 'Utilities/Array/sortByProp';
 import clientSideFilterAndSort from 'Utilities/Filter/clientSideFilterAndSort';
+import getErrorMessage from 'Utilities/Object/getErrorMessage';
 import enumToTitle from 'Utilities/String/enumToTitle';
 import translate from 'Utilities/String/translate';
 import InteractiveSearchPayload from './InteractiveSearchPayload';
@@ -556,7 +557,7 @@ export const useGrabRelease = () => {
       return undefined;
     }
 
-    return error.statusBody?.message ?? translate('InteractiveSearchGrabError');
+    return getErrorMessage(error, translate('InteractiveSearchGrabError'));
   }, [error]);
 
   return {
