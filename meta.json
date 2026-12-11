@@ -1,7 +1,7 @@
 {
   "pr_branches": "feat/title-match fix/v3-release-profile-any-indexer fix/same-release-regrab feat/episode-order-change fix/qbit-duplicate-reject fix/refresh-keeps-concurrent-changes fix/delay-profile-order fix/search-scene-season fix/grab-failure-responses fix/xem-season-title-search fix/xem-multi-season-title fix/post-import-category-failure fix/post-import-category-retry fix/error-answer-cleanse fix/bulk-queue-grab fix/queue-action-errors fix/statistics-charts",
   "pr_repo": "chodeus/Sonarr",
-  "pr_shas": "924e59be1a95e9064e1713b7d4f5b1998d25e431 f6c7dc08e74c166c7c5de847e02c9753d576885a f7d317c7c7d6791caf46126222553f6374cea622 61131f3eaf21efecaec6fa424de5e95c6a2ff658 db2cf0132c152ad344148bc8902f33616f2e585f f4e1db3def9a91365e724560fb9565ca16d5eef8 5fe434788127d9afe2da00fd9b2d7b6d4bdc019f a91de513d240f3caf36f1959eb1453bf95d23de6 dac726348f0d58a25fb6ad8c50eaecde116b9119 3a6ae55e544c31dfea5754208dab5761b972dca4 28b25433e9991118b0585943e0f63c61458bfd71 9f016fc2a16bb6fe256be9a10162c9ac56c57f80 c6d7adbd956d830b1b2046dda165eb4df6a53d20 478b12425a317d8a1969bcb612032e5862e512a6 bca8737e19099d9d4828def66705d3d18cd96bda 9ec0e05e72c3bd55d5f313934c1db762c5d514e6 89d040dc49ac2737647da95630d459b863e279d8",
+  "pr_shas": "924e59be1a95e9064e1713b7d4f5b1998d25e431 f6c7dc08e74c166c7c5de847e02c9753d576885a f7d317c7c7d6791caf46126222553f6374cea622 61131f3eaf21efecaec6fa424de5e95c6a2ff658 db2cf0132c152ad344148bc8902f33616f2e585f f4e1db3def9a91365e724560fb9565ca16d5eef8 5fe434788127d9afe2da00fd9b2d7b6d4bdc019f a91de513d240f3caf36f1959eb1453bf95d23de6 dac726348f0d58a25fb6ad8c50eaecde116b9119 3a6ae55e544c31dfea5754208dab5761b972dca4 28b25433e9991118b0585943e0f63c61458bfd71 9f016fc2a16bb6fe256be9a10162c9ac56c57f80 c6d7adbd956d830b1b2046dda165eb4df6a53d20 478b12425a317d8a1969bcb612032e5862e512a6 bca8737e19099d9d4828def66705d3d18cd96bda 9ec0e05e72c3bd55d5f313934c1db762c5d514e6 20f1c4f2d6943e0152a71222291c7ff753069ce4",
   "sonarr_branch": "develop",
   "sonarr_repo": "Sonarr/Sonarr",
   "sonarr_sha": "5c6c271fdabaf3f6dda17511672f1f2ad7596ec5",
@@ -11,7 +11,7 @@
   "upstream_tag": "alpinevpn",
   "upstream_tag_sha": "alpinevpn-a179f42",
   "upstream_tag_sha__command": "json=$(cat meta.json) && upstream_image=$(jq -re '.upstream_image' <<< \"${json}\") && upstream_image_base=$(basename \"${upstream_image}\") && upstream_tag=$(jq -re '.upstream_tag' <<< \"${json}\") && tags_json=$(curl -fsSL \"https://hotio.dev/containers/${upstream_image_base}-tags.json\") && commit_sha=$(jq -re --arg tag \"${upstream_tag}\" '.[$tag].commit_sha' <<< \"${tags_json}\") && upstream_tag_sha=${upstream_tag}-${commit_sha:0:7} && echo \"${upstream_tag_sha}\"",
-  "version": "5.0.0-5c6c271-91060f5",
+  "version": "5.0.0-5c6c271-6af1652",
   "version__command": "sonarr_sha=$(jq -re '.sonarr_sha' < meta.json) && pr=$(jq -re '.pr_shas' < meta.json | git hash-object --stdin) && major=$(curl -fsSL \"https://raw.githubusercontent.com/$(jq -re '.sonarr_repo' < meta.json)/${sonarr_sha}/.github/workflows/build_v5.yml\" | sed -n \"s/^ *VERSION: *\\([0-9.]*\\).*/\\1/p\") && test -n \"${major}\" && echo \"${major}-${sonarr_sha:0:7}-${pr:0:7}\"",
   "version_branch": "develop"
 }
