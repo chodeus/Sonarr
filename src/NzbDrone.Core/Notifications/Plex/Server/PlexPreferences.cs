@@ -14,6 +14,7 @@ namespace NzbDrone.Core.Notifications.Plex.Server
         public string Id { get; set; }
         public string Type { get; set; }
         public string Value { get; set; }
+        public string EnumValues { get; set; }
     }
 
     public class PlexPreferencesLegacy

@@ -16,6 +16,13 @@ namespace NzbDrone.Core.Notifications.Plex.Server
         List<PlexSection> GetTvSections(PlexServerSettings settings);
         string Version(PlexServerSettings settings);
         void Update(int sectionId, string path, PlexServerSettings settings);
+        List<PlexSeries> GetSeries(int sectionId, PlexServerSettings settings);
+        List<PlexPreference> GetSectionPreferences(int sectionId, PlexServerSettings settings);
+        List<PlexPreference> GetItemPreferences(int ratingKey, PlexServerSettings settings);
+        void SetItemPreference(int ratingKey, string name, string value, PlexServerSettings settings);
+        List<PlexEpisode> GetEpisodes(int ratingKey, PlexServerSettings settings);
+        void RefreshItem(int ratingKey, PlexServerSettings settings);
+        List<PlexActivity> GetActivities(PlexServerSettings settings);
     }
 
     public class PlexServerProxy : IPlexServerProxy
@@ -70,6 +77,75 @@ namespace NzbDrone.Core.Notifications.Plex.Server
             var response = ProcessRequest(request);
 
             CheckForError(response);
+        }
+
+        public List<PlexSeries> GetSeries(int sectionId, PlexServerSettings settings)
+        {
+            var request = BuildRequest($"library/sections/{sectionId}/all", HttpMethod.Get, settings);
+
+            request.AddQueryParam("type", 2);
+            request.AddQueryParam("includeGuids", 1);
+
+            return ProcessMediaContainer<PlexSeriesContainer>(request).Series;
+        }
+
+        public List<PlexPreference> GetSectionPreferences(int sectionId, PlexServerSettings settings)
+        {
+            var request = BuildRequest($"library/sections/{sectionId}/prefs", HttpMethod.Get, settings);
+
+            return ProcessMediaContainer<PlexPreferences>(request).Preferences ?? new List<PlexPreference>();
+        }
+
+        public List<PlexPreference> GetItemPreferences(int ratingKey, PlexServerSettings settings)
+        {
+            var request = BuildRequest($"library/metadata/{ratingKey}", HttpMethod.Get, settings);
+
+            request.AddQueryParam("includePreferences", 1);
+
+            var item = ProcessMediaContainer<PlexSeriesContainer>(request).Series.FirstOrDefault();
+
+            if (item == null)
+            {
+                throw new PlexException("Plex Media Server did not return item {0}", ratingKey);
+            }
+
+            return item.Preferences?.Preferences ?? new List<PlexPreference>();
+        }
+
+        public void SetItemPreference(int ratingKey, string name, string value, PlexServerSettings settings)
+        {
+            var request = BuildRequest($"library/metadata/{ratingKey}/prefs", HttpMethod.Put, settings);
+
+            request.AddQueryParam(name, value);
+
+            var response = ProcessRequest(request);
+
+            CheckForError(response);
+        }
+
+        public List<PlexEpisode> GetEpisodes(int ratingKey, PlexServerSettings settings)
+        {
+            var request = BuildRequest($"library/metadata/{ratingKey}/allLeaves", HttpMethod.Get, settings);
+
+            return ProcessMediaContainer<PlexEpisodesContainer>(request).Episodes;
+        }
+
+        public void RefreshItem(int ratingKey, PlexServerSettings settings)
+        {
+            var request = BuildRequest($"library/metadata/{ratingKey}/refresh", HttpMethod.Put, settings);
+
+            request.AddQueryParam("force", 1);
+
+            var response = ProcessRequest(request);
+
+            CheckForError(response);
+        }
+
+        public List<PlexActivity> GetActivities(PlexServerSettings settings)
+        {
+            var request = BuildRequest("activities", HttpMethod.Get, settings);
+
+            return ProcessMediaContainer<PlexActivitiesContainer>(request).Activities;
         }
 
         public string Version(PlexServerSettings settings)
@@ -146,6 +222,24 @@ namespace NzbDrone.Core.Notifications.Plex.Server
             }
 
             return response.Content;
+        }
+
+        private T ProcessMediaContainer<T>(HttpRequestBuilder requestBuilder)
+            where T : class
+        {
+            var response = ProcessRequest(requestBuilder);
+
+            CheckForError(response);
+
+            // An empty body or one without a MediaContainer (legacy servers) is a failed read, never an empty list
+            var container = response.IsNullOrWhiteSpace() ? null : Json.Deserialize<PlexResponse<T>>(response)?.MediaContainer;
+
+            if (container == null)
+            {
+                throw new PlexException("Unexpected response from Plex Media Server for {0}", requestBuilder.ResourceUrl);
+            }
+
+            return container;
         }
 
         private void CheckForError(string response)
