@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Text;
 using Moq;
 using NzbDrone.Common.Http;
@@ -14,6 +16,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
     {
         public const string File1 = "/tv/Series Title/Season 01/Series Title - S01E01.mkv";
         public const string File2 = "/tv/Series Title/Season 01/Series Title - S01E02.mkv";
+        public const string ShowOrders = ":Library default|tmdbAiring:The Movie Database (Aired)|tvdbAiring:Deprecated - TheTVDB (Aired)|tvdbDvd:Deprecated - TheTVDB (DVD)";
 
         private readonly Dictionary<string, Queue<string>> _responses = new();
 
@@ -38,9 +41,16 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
                 """);
             GivenActivities();
             GivenLeaves(("plex://episode/1", "Pilot", File1), ("plex://episode/2", "Second Night", File2));
+            GivenShowOrdering("", ShowOrders);
+            GivenSectionOrdering("tmdbAiring");
+            Given("/library/metadata/1001/prefs", "");
+            Given("/library/metadata/1001/refresh", "");
         }
 
         public List<string> Requests { get; } = new();
+
+        // Each PUT as "<path>?showOrdering=<value>" or "<path>"
+        public List<string> Puts { get; } = new();
 
         public void Given(string path, params string[] bodies)
         {
@@ -74,9 +84,31 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
             Given("/library/metadata/1001/allLeaves", $$$"""{"MediaContainer": {"size": {{{leaves.Length}}}, "Metadata": [{{{string.Join(",", metadata)}}}]}}""");
         }
 
+        public void GivenShowOrdering(string value, string enumValues, int sectionId = 2, int ratingKey = 1001)
+        {
+            Given($"/library/metadata/{ratingKey}", $$$"""
+                {"MediaContainer": {"size": 1, "librarySectionID": {{{sectionId}}}, "Metadata": [{"ratingKey": "{{{ratingKey}}}", "guid": "plex://show/0123456789abcdef01234567", "type": "show", "title": "Series Title", "Guid": [{"id": "tvdb://12345"}],
+                  "Preferences": {"Setting": [{"id": "showOrdering", "label": "Episode ordering", "type": "text", "default": "", "value": "{{{value}}}", "enumValues": "{{{enumValues}}}"}]}}]}}
+                """);
+        }
+
+        public void GivenSectionOrdering(string value, int sectionId = 2)
+        {
+            Given($"/library/sections/{sectionId}/prefs", $$$"""
+                {"MediaContainer": {"size": 1, "Setting": [{"id": "showOrdering", "label": "Episode ordering", "type": "text", "default": "tmdbAiring", "value": "{{{value}}}", "enumValues": "tmdbAiring:The Movie Database|aired:Alternate"}]}}
+                """);
+        }
+
         private HttpResponse Respond(HttpRequest request)
         {
             Requests.Add(request.Url.Path);
+
+            if (request.Method == HttpMethod.Put)
+            {
+                var ordering = request.Url.Query.Split('&').FirstOrDefault(q => q.StartsWith("showOrdering=", StringComparison.Ordinal));
+                Puts.Add(ordering == null ? request.Url.Path : $"{request.Url.Path}?{ordering}");
+            }
+
             var bodies = _responses[request.Url.Path];
 
             return new HttpResponse(request, new HttpHeader(), Encoding.UTF8.GetBytes(bodies.Count > 1 ? bodies.Dequeue() : bodies.Peek()));

@@ -8,6 +8,7 @@ using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Annotations;
 using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.MediaFiles;
+using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Notifications.Plex.PlexTv;
 using NzbDrone.Core.Tv;
 using NzbDrone.Core.Validation;
@@ -18,14 +19,16 @@ namespace NzbDrone.Core.Notifications.Plex.Server
     {
         private readonly IPlexServerService _plexServerService;
         private readonly IPlexTvService _plexTvService;
-        private readonly MediaServerUpdateQueue<PlexServer, bool> _updateQueue;
+        private readonly MediaServerUpdateQueue<PlexServer, int> _updateQueue;
+        private readonly IManageCommandQueue _commandQueueManager;
         private readonly Logger _logger;
 
-        public PlexServer(IPlexServerService plexServerService, IPlexTvService plexTvService, ICacheManager cacheManager, Logger logger)
+        public PlexServer(IPlexServerService plexServerService, IPlexTvService plexTvService, ICacheManager cacheManager, IManageCommandQueue commandQueueManager, Logger logger)
         {
             _plexServerService = plexServerService;
             _plexTvService = plexTvService;
-            _updateQueue = new MediaServerUpdateQueue<PlexServer, bool>(cacheManager);
+            _updateQueue = new MediaServerUpdateQueue<PlexServer, int>(cacheManager);
+            _commandQueueManager = commandQueueManager;
             _logger = logger;
         }
 
@@ -35,16 +38,19 @@ namespace NzbDrone.Core.Notifications.Plex.Server
         public override void OnDownload(DownloadMessage message)
         {
             UpdateIfEnabled(message.Series);
+            MatchEpisodeOrderIfEnabled(message.Series);
         }
 
         public override void OnImportComplete(ImportCompleteMessage message)
         {
             UpdateIfEnabled(message.Series);
+            MatchEpisodeOrderIfEnabled(message.Series);
         }
 
         public override void OnRename(Series series, List<RenamedEpisodeFile> renamedFiles)
         {
             UpdateIfEnabled(series);
+            MatchEpisodeOrderIfEnabled(series);
         }
 
         public override void OnEpisodeFileDelete(EpisodeDeleteMessage deleteMessage)
@@ -72,7 +78,16 @@ namespace NzbDrone.Core.Notifications.Plex.Server
             if (Settings.UpdateLibrary)
             {
                 _logger.Debug("Scheduling library update for series {0} {1}", series.Id, series.Title);
-                _updateQueue.Add(Settings.Host, series, false);
+                _updateQueue.Add(Settings.Host, series, 0);
+            }
+        }
+
+        // Queued with the connection's id (0 = library update): connections to one host share the queue, so ProcessQueue updates and checks what the items asked for, whichever connection runs it
+        private void MatchEpisodeOrderIfEnabled(Series series)
+        {
+            if (Settings.MatchEpisodeOrder)
+            {
+                _updateQueue.Add(Settings.Host, series, Definition.Id);
             }
         }
 
@@ -80,10 +95,20 @@ namespace NzbDrone.Core.Notifications.Plex.Server
         {
             _updateQueue.ProcessQueue(Settings.Host, (items) =>
             {
-                if (Settings.UpdateLibrary)
+                var updates = items.Where(i => i.Info.Contains(0)).Select(i => i.Series).ToList();
+
+                if (updates.Any())
                 {
-                    _logger.Debug("Performing library update for {0} series", items.Count);
-                    _plexServerService.UpdateLibrary(items.Select(i => i.Series), Settings);
+                    _logger.Debug("Performing library update for {0} series", updates.Count);
+                    _plexServerService.UpdateLibrary(updates, Settings);
+                }
+
+                foreach (var item in items)
+                {
+                    foreach (var notificationId in item.Info.Where(id => id > 0))
+                    {
+                        _commandQueueManager.Push(new MatchPlexEpisodeOrderCommand(item.Series.Id, notificationId), CommandPriority.Low);
+                    }
                 }
             });
         }
