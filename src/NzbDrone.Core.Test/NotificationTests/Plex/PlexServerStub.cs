@@ -1,0 +1,85 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Moq;
+using NzbDrone.Common.Http;
+using NzbDrone.Core.Configuration;
+using NzbDrone.Core.Notifications.Plex.Server;
+using NzbDrone.Test.Common.AutoMoq;
+
+namespace NzbDrone.Core.Test.NotificationTests.Plex
+{
+    // Answers Plex requests by path through the real PlexServerProxy; a path's last body repeats
+    public class PlexServerStub
+    {
+        public const string File1 = "/tv/Series Title/Season 01/Series Title - S01E01.mkv";
+        public const string File2 = "/tv/Series Title/Season 01/Series Title - S01E02.mkv";
+
+        private readonly Dictionary<string, Queue<string>> _responses = new();
+
+        public PlexServerStub(AutoMoqer mocker)
+        {
+            mocker.GetMock<IConfigService>().SetupGet(s => s.PlexClientIdentifier).Returns("00000000-0000-0000-0000-000000000000");
+            mocker.GetMock<IHttpClient>().Setup(s => s.Execute(It.IsAny<HttpRequest>())).Returns<HttpRequest>(Respond);
+            mocker.SetConstant<IPlexServerProxy>(mocker.Resolve<PlexServerProxy>());
+
+            Given("/library/sections", """
+                {"MediaContainer": {"size": 3, "allowSync": false, "title1": "Plex Library", "Directory": [
+                  {"key": "2", "type": "show", "title": "TV Shows", "language": "en-US", "Location": [{"id": 1, "path": "/tv"}]},
+                  {"key": "3", "type": "artist", "title": "Music", "language": "en-US", "Location": [{"id": 2, "path": "/music"}]},
+                  {"key": "4", "type": "show", "title": "TV 4K", "language": "en-US", "Location": [{"id": 3, "path": "/tv4k"}]}
+                ]}}
+                """);
+            GivenShowGuid("tvdb://12345");
+            Given("/library/sections/4/all", """
+                {"MediaContainer": {"size": 1, "librarySectionID": 4, "title1": "TV 4K", "viewGroup": "show", "Metadata": [
+                  {"ratingKey": "2001", "guid": "plex://show/0123456789abcdef01234567", "type": "show", "title": "Series Title", "Guid": [{"id": "tvdb://12345"}]}
+                ]}}
+                """);
+            GivenActivities();
+            GivenLeaves(("plex://episode/1", "Pilot", File1), ("plex://episode/2", "Second Night", File2));
+        }
+
+        public List<string> Requests { get; } = new();
+
+        public void Given(string path, params string[] bodies)
+        {
+            _responses[path] = new Queue<string>(bodies);
+        }
+
+        public void GivenShowGuid(params string[] guidPerPoll)
+        {
+            Given("/library/sections/2/all", guidPerPoll.Select(guid => $$$"""
+                {"MediaContainer": {"size": 1, "librarySectionID": 2, "title1": "TV Shows", "viewGroup": "show", "Metadata": [
+                  {"ratingKey": "1001", "guid": "plex://show/0123456789abcdef01234567", "type": "show", "title": "Series Title", "Guid": [{"id": "imdb://tt0000001"}, {"id": "{{{guid}}}"}]}
+                ]}}
+                """).ToArray());
+        }
+
+        public void GivenActivities(params string[] sectionIdsPerPoll)
+        {
+            var bodies = sectionIdsPerPoll.Select(id => $$$"""
+                {"MediaContainer": {"size": 1, "Activity": [{"uuid": "00000000-0000-0000-0000-000000000001", "type": "library.update.section", "title": "Scanning", "progress": 50, "Context": {"librarySectionID": "{{{id}}}"}}]}}
+                """);
+
+            Given("/activities", bodies.Append("""{"MediaContainer": {"size": 0}}""").ToArray());
+        }
+
+        public void GivenLeaves(params (string Guid, string Title, string File)[] leaves)
+        {
+            var metadata = leaves.Select((l, i) => $$$"""
+                {"ratingKey": "{{{1011 + i}}}", "guid": "{{{l.Guid}}}", "type": "episode", "title": "{{{l.Title}}}", "index": {{{i + 1}}}, "parentIndex": 1, "Media": [{"id": {{{2001 + i}}}, "Part": [{"id": {{{3001 + i}}}, "file": {{{(l.File == null ? "null" : $"\"{l.File}\"")}}} }]}]}
+                """);
+
+            Given("/library/metadata/1001/allLeaves", $$$"""{"MediaContainer": {"size": {{{leaves.Length}}}, "Metadata": [{{{string.Join(",", metadata)}}}]}}""");
+        }
+
+        private HttpResponse Respond(HttpRequest request)
+        {
+            Requests.Add(request.Url.Path);
+            var bodies = _responses[request.Url.Path];
+
+            return new HttpResponse(request, new HttpHeader(), Encoding.UTF8.GetBytes(bodies.Count > 1 ? bodies.Dequeue() : bodies.Peek()));
+        }
+    }
+}

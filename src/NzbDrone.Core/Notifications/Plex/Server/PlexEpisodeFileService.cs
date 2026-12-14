@@ -1,0 +1,125 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using NzbDrone.Common.Disk;
+using NzbDrone.Common.Extensions;
+
+namespace NzbDrone.Core.Notifications.Plex.Server
+{
+    public interface IPlexEpisodeFileService
+    {
+        List<PlexShow> FindShows(int tvdbId, string seriesPath, PlexServerSettings settings);
+        Dictionary<string, List<PlexEpisode>> WaitForEpisodeFiles(PlexShow show, IReadOnlyCollection<string> paths, PlexServerSettings settings);
+    }
+
+    public class PlexEpisodeFileService : IPlexEpisodeFileService
+    {
+        private const int MaxPolls = 12;
+
+        private readonly IPlexServerProxy _plexServerProxy;
+
+        public PlexEpisodeFileService(IPlexServerProxy plexServerProxy)
+        {
+            _plexServerProxy = plexServerProxy;
+        }
+
+        // Short on purpose: a waiting check holds one of the three command threads
+        internal TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
+
+        // Polls while Plex lists no such show: a new series' first import can come before Plex's scan adds the show
+        public List<PlexShow> FindShows(int tvdbId, string seriesPath, PlexServerSettings settings)
+        {
+            for (var poll = 1; ; poll++)
+            {
+                var shows = FindShowsNow(tvdbId, seriesPath, settings);
+
+                if (shows.Any() || poll == MaxPolls)
+                {
+                    return shows;
+                }
+
+                Thread.Sleep(PollInterval);
+            }
+        }
+
+        // Only TV sections holding the series' folder, so a copy in another library (4K) isn't waited on; all of them when none holds it, as UpdateSections does
+        private List<PlexShow> FindShowsNow(int tvdbId, string seriesPath, PlexServerSettings settings)
+        {
+            var tvdbGuid = $"tvdb://{tvdbId}";
+            var plexPath = new OsPath(MapPath(seriesPath, settings));
+            var sections = _plexServerProxy.GetTvSections(settings);
+            var holdingSections = sections.Where(s => s.Locations.Any(l => new OsPath(l.Path).Contains(plexPath))).ToList();
+
+            return (holdingSections.Any() ? holdingSections : sections)
+                .SelectMany(section => _plexServerProxy.GetSeries(section.Id, settings)
+                    .Where(show => show.Guids.Any(g => g.Id == tvdbGuid))
+                    .Select(show => new PlexShow(section.Id, show.Id)))
+                .ToList();
+        }
+
+        // Plex's episodes keyed by Sonarr path once Plex lists every path; at the last poll, the paths it lists; null if the section is still busy.
+        // Waits out the section's scans and refreshes (library.*), not jobs such as intro detection; a scan Plex hasn't begun isn't seen.
+        public Dictionary<string, List<PlexEpisode>> WaitForEpisodeFiles(PlexShow show, IReadOnlyCollection<string> paths, PlexServerSettings settings)
+        {
+            var plexPaths = paths.ToDictionary(p => p, p => MapPath(p, settings));
+            var comparer = StringComparer.FromComparison(PlexPathComparison(settings));
+
+            for (var poll = 1; poll <= MaxPolls; poll++)
+            {
+                if (_plexServerProxy.GetActivities(settings).None(a => a.Context?.SectionId == show.SectionId && a.Type?.StartsWith("library.", StringComparison.Ordinal) == true))
+                {
+                    var episodesByPlexPath = _plexServerProxy.GetEpisodes(show.RatingKey, settings)
+                        .SelectMany(e => e.Media.SelectMany(m => m.Parts).Where(p => p.File != null).Select(p => (Path: p.File.Normalize(), Episode: e)))
+                        .GroupBy(p => p.Path, comparer)
+                        .ToDictionary(g => g.Key, g => g.Select(p => p.Episode).ToList(), comparer);
+
+                    var listed = plexPaths.Where(p => episodesByPlexPath.ContainsKey(p.Value)).ToDictionary(p => p.Key, p => episodesByPlexPath[p.Value]);
+
+                    if (listed.Count == plexPaths.Count || poll == MaxPolls)
+                    {
+                        return listed;
+                    }
+                }
+
+                if (poll < MaxPolls)
+                {
+                    Thread.Sleep(PollInterval);
+                }
+            }
+
+            return null;
+        }
+
+        // MapFrom/MapTo as in PlexServerService.UpdateSections, for paths under MapFrom only; not by OsPath's minus, which gives "/" under a root MapFrom
+        private static string MapPath(string path, PlexServerSettings settings)
+        {
+            var sonarrPath = new OsPath(path);
+            var mapFrom = new OsPath(settings.MapFrom);
+
+            if (settings.MapTo.IsNullOrWhiteSpace() || !mapFrom.Contains(sonarrPath))
+            {
+                return sonarrPath.FullPath.Normalize();
+            }
+
+            var relativePath = string.Join("/", Fragments(sonarrPath).Skip(Fragments(mapFrom).Length));
+
+            return (new OsPath(settings.MapTo) + new OsPath(relativePath, OsPathKind.Unknown)).FullPath.Normalize();
+        }
+
+        private static string[] Fragments(OsPath path)
+        {
+            return path.FullPath.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        // Plex's file system decides case: a mapped Windows path matches in any case, whatever OS Sonarr runs on
+        private static StringComparison PlexPathComparison(PlexServerSettings settings)
+        {
+            return settings.MapTo.IsNotNullOrWhiteSpace() && new OsPath(settings.MapTo).Kind == OsPathKind.Windows
+                ? StringComparison.OrdinalIgnoreCase
+                : DiskProviderBase.PathStringComparison;
+        }
+    }
+
+    public record PlexShow(int SectionId, int RatingKey);
+}
