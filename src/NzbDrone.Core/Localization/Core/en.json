@@ -1699,6 +1699,8 @@
   "NotificationsNtfyValidationAuthorizationRequired": "Authorization is required",
   "NotificationsPlexSettingsAuthToken": "Auth Token",
   "NotificationsPlexSettingsAuthenticateWithPlexTv": "Authenticate with Plex.tv",
+  "NotificationsPlexSettingsMatchEpisodeOrder": "Match Episode Order",
+  "NotificationsPlexSettingsMatchEpisodeOrderHelpText": "After an import or rename, check that Plex shows each file as Sonarr's episode, and log how many files it shows as other episodes",
   "NotificationsPlexSettingsServer": "Server",
   "NotificationsPlexSettingsServerHelpText": "Select server from plex.tv account after authenticating",
   "NotificationsPlexValidationNoTvLibraryFound": "At least one TV library is required",

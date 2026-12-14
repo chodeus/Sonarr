@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using FluentAssertions;
+using NLog;
+using NLog.Targets;
+using NUnit.Framework;
+using NzbDrone.Core.MediaFiles;
+using NzbDrone.Core.Notifications;
+using NzbDrone.Core.Notifications.Plex.Server;
+using NzbDrone.Core.Test.Framework;
+using NzbDrone.Core.Tv;
+using NzbDrone.Test.Common;
+
+namespace NzbDrone.Core.Test.NotificationTests.Plex
+{
+    [TestFixture]
+    public class PlexEpisodeOrderServiceFixture : CoreTest<PlexEpisodeOrderService>
+    {
+        private PlexServerSettings _settings;
+        private PlexServerStub _plex;
+        private MemoryTarget _logs;
+
+        [SetUp]
+        public void Setup()
+        {
+            _settings = new PlexServerSettings { Host = "plex", Port = 32400, AuthToken = "0123456789abcdefghij", MatchEpisodeOrder = true };
+            _plex = new PlexServerStub(Mocker);
+
+            var plexEpisodeFileService = Mocker.Resolve<PlexEpisodeFileService>();
+            plexEpisodeFileService.PollInterval = TimeSpan.Zero;
+            Mocker.SetConstant<IPlexEpisodeFileService>(plexEpisodeFileService);
+
+            Mocker.GetMock<INotificationFactory>().Setup(s => s.Exists(5)).Returns(true);
+            Mocker.GetMock<INotificationFactory>().Setup(s => s.Get(5)).Returns(() => new NotificationDefinition { Id = 5, Settings = _settings });
+            Mocker.GetMock<ISeriesService>().Setup(s => s.GetSeries(1)).Returns(new Series { Id = 1, TvdbId = 12345, Title = "Series Title", Path = "/tv/Series Title" });
+            Mocker.GetMock<IEpisodeService>().Setup(s => s.GetEpisodeBySeries(1)).Returns(new List<Episode>
+            {
+                new Episode { Id = 11, SeriesId = 1, SeasonNumber = 1, EpisodeNumber = 1, Title = "Pilot", AirDate = "2010-01-05", EpisodeFileId = 21 },
+                new Episode { Id = 12, SeriesId = 1, SeasonNumber = 1, EpisodeNumber = 2, Title = "Second Night", AirDate = "2010-01-12", EpisodeFileId = 22 }
+            });
+            Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesBySeries(1)).Returns(new List<EpisodeFile>
+            {
+                new EpisodeFile { Id = 21, SeriesId = 1, RelativePath = "Season 01/Series Title - S01E01.mkv" },
+                new EpisodeFile { Id = 22, SeriesId = 1, RelativePath = "Season 01/Series Title - S01E02.mkv" }
+            });
+
+            _logs = new MemoryTarget { Name = "PlexEpisodeOrderLogs", Layout = "${level}|${message}" };
+            LogManager.Configuration.AddRuleForAllLevels(_logs);
+            LogManager.ReconfigExistingLoggers();
+        }
+
+        [TearDown]
+        public void RemoveLogTarget()
+        {
+            LogManager.Configuration.RemoveTarget(_logs.Name);
+            LogManager.ReconfigExistingLoggers();
+        }
+
+        private void Execute()
+        {
+            Subject.Execute(new MatchPlexEpisodeOrderCommand(1, 5));
+        }
+
+        private List<string> Logged(LogLevel level)
+        {
+            return _logs.Logs.Where(l => l.StartsWith(level.Name + "|")).Select(l => l.Substring(level.Name.Length + 1)).ToList();
+        }
+
+        [Test]
+        public void should_log_counts_and_no_warning_when_plex_shows_every_file_as_its_episode()
+        {
+            Execute();
+
+            Logged(LogLevel.Info).Should().Equal("Plex episode check for Series Title: 2 match, 0 shifted, 0 differ, 0 undecided, 0 unmatched in Plex, 0 not listed in Plex");
+            Logged(LogLevel.Warn).Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_warn_with_the_first_file_plex_shows_as_another_episode()
+        {
+            _plex.GivenLeaves(("plex://episode/1", "Second Night", PlexServerStub.File1), ("plex://episode/2", "Third Day", PlexServerStub.File2));
+
+            Execute();
+
+            Logged(LogLevel.Info).Should().Equal("Plex episode check for Series Title: 0 match, 1 shifted, 1 differ, 0 undecided, 0 unmatched in Plex, 0 not listed in Plex");
+            Logged(LogLevel.Warn).Should().Equal("Plex's episode order for Series Title differs from Sonarr's: it shows 1 of 2 files as other episodes (first: Season 01/Series Title - S01E01.mkv as 'Second Night')");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_warn_and_score_nothing_when_plex_has_not_matched_a_file_to_an_episode()
+        {
+            _plex.GivenLeaves(("plex://episode/1", "Pilot", PlexServerStub.File1), ("local://1012", "Series Title - S01E02", PlexServerStub.File2));
+
+            Execute();
+
+            Logged(LogLevel.Info).Should().Equal("Plex episode check for Series Title: 1 match, 0 shifted, 0 differ, 0 undecided, 1 unmatched in Plex, 0 not listed in Plex");
+            Logged(LogLevel.Warn).Should().Equal("Plex hasn't matched 1 of 2 files of Series Title to episodes; check the show's match in Plex");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_warn_and_stop_when_plex_has_no_show_with_the_series_tvdb_id()
+        {
+            _plex.GivenShowGuid("tvdb://54321");
+
+            Execute();
+
+            Logged(LogLevel.Warn).Should().Equal("Plex has no show with TVDB id 12345 for Series Title; check the show's match in Plex");
+            _plex.Requests.Should().OnlyContain(r => r == "/library/sections" || r == "/library/sections/2/all");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_score_the_files_plex_lists_and_count_the_rest()
+        {
+            _plex.GivenLeaves(("plex://episode/1", "Pilot", PlexServerStub.File1));
+
+            Execute();
+
+            Logged(LogLevel.Info).Should().Equal("Plex episode check for Series Title: 1 match, 0 shifted, 0 differ, 0 undecided, 0 unmatched in Plex, 1 not listed in Plex");
+        }
+
+        [Test]
+        public void should_log_that_the_check_was_skipped_while_plex_is_still_scanning_the_section()
+        {
+            _plex.Given("/activities", """
+                {"MediaContainer": {"size": 1, "Activity": [{"uuid": "00000000-0000-0000-0000-000000000001", "type": "library.update.section", "title": "Scanning", "progress": 50, "Context": {"librarySectionID": "2"}}]}}
+                """);
+
+            Execute();
+
+            Logged(LogLevel.Info).Should().Equal("Plex is still scanning Series Title; episode order not checked");
+            Logged(LogLevel.Warn).Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_check_a_file_imported_while_the_check_waits_for_plex()
+        {
+            var reads = new Queue<List<EpisodeFile>>(new[]
+            {
+                new List<EpisodeFile> { new EpisodeFile { Id = 21, SeriesId = 1, RelativePath = "Season 01/Series Title - S01E01.mkv" } },
+                new List<EpisodeFile>
+                {
+                    new EpisodeFile { Id = 21, SeriesId = 1, RelativePath = "Season 01/Series Title - S01E01.mkv" },
+                    new EpisodeFile { Id = 22, SeriesId = 1, RelativePath = "Season 01/Series Title - S01E02.mkv" }
+                }
+            });
+            Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesBySeries(1)).Returns(() => reads.Count > 1 ? reads.Dequeue() : reads.Peek());
+
+            Execute();
+
+            Logged(LogLevel.Info).Should().Equal("Plex episode check for Series Title: 2 match, 0 shifted, 0 differ, 0 undecided, 0 unmatched in Plex, 0 not listed in Plex");
+        }
+
+        [Test]
+        public void should_check_each_file_when_two_files_share_a_path()
+        {
+            Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesBySeries(1)).Returns(new List<EpisodeFile>
+            {
+                new EpisodeFile { Id = 21, SeriesId = 1, RelativePath = "Season 01/Series Title - S01E01.mkv" },
+                new EpisodeFile { Id = 22, SeriesId = 1, RelativePath = "Season 01/Series Title - S01E02.mkv" },
+                new EpisodeFile { Id = 23, SeriesId = 1, RelativePath = "Season 01/Series Title - S01E02.mkv" }
+            });
+
+            Execute();
+
+            Logged(LogLevel.Info).Should().Equal("Plex episode check for Series Title: 2 match, 0 shifted, 0 differ, 1 undecided, 0 unmatched in Plex, 0 not listed in Plex");
+        }
+
+        [Test]
+        public void should_send_nothing_when_match_episode_order_is_off()
+        {
+            _settings.MatchEpisodeOrder = false;
+
+            Execute();
+
+            _plex.Requests.Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_send_nothing_when_the_series_has_no_files()
+        {
+            Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesBySeries(1)).Returns(new List<EpisodeFile>());
+
+            Execute();
+
+            _plex.Requests.Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_send_nothing_when_the_connection_was_deleted()
+        {
+            Mocker.GetMock<INotificationFactory>().Setup(s => s.Exists(5)).Returns(false);
+
+            Execute();
+
+            _plex.Requests.Should().BeEmpty();
+        }
+    }
+}
