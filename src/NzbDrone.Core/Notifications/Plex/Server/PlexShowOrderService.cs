@@ -149,8 +149,5 @@ namespace NzbDrone.Core.Notifications.Plex.Server
         }
     }
 
-    public record PlexShowOrderTry(string Current, string CurrentLabel, string Candidate, string CandidateLabel, string Memo)
-    {
-        public bool ToLibraryDefault => Candidate.Length == 0;
-    }
+    public record PlexShowOrderTry(string Current, string CurrentLabel, string Candidate, string CandidateLabel, string Memo);
 }

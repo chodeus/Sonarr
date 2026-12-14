@@ -77,11 +77,16 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
 
         public void GivenLeaves(params (string Guid, string Title, string File)[] leaves)
         {
+            Given("/library/metadata/1001/allLeaves", Leaves(leaves));
+        }
+
+        public static string Leaves(params (string Guid, string Title, string File)[] leaves)
+        {
             var metadata = leaves.Select((l, i) => $$$"""
                 {"ratingKey": "{{{1011 + i}}}", "guid": "{{{l.Guid}}}", "type": "episode", "title": "{{{l.Title}}}", "index": {{{i + 1}}}, "parentIndex": 1, "Media": [{"id": {{{2001 + i}}}, "Part": [{"id": {{{3001 + i}}}, "file": {{{(l.File == null ? "null" : $"\"{l.File}\"")}}} }]}]}
                 """);
 
-            Given("/library/metadata/1001/allLeaves", $$$"""{"MediaContainer": {"size": {{{leaves.Length}}}, "Metadata": [{{{string.Join(",", metadata)}}}]}}""");
+            return $$$"""{"MediaContainer": {"size": {{{leaves.Length}}}, "Metadata": [{{{string.Join(",", metadata)}}}]}}""";
         }
 
         public void GivenShowOrdering(string value, string enumValues, int sectionId = 2, int ratingKey = 1001)

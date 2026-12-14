@@ -70,7 +70,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         {
             var orderTry = FindOrderToTry();
 
-            orderTry.Should().BeEquivalentTo(new { Current = "", CurrentLabel = "Library default", Candidate = "tvdbAiring", CandidateLabel = "Deprecated - TheTVDB (Aired)", ToLibraryDefault = false });
+            orderTry.Should().BeEquivalentTo(new { Current = "", CurrentLabel = "Library default", Candidate = "tvdbAiring", CandidateLabel = "Deprecated - TheTVDB (Aired)" });
             _plex.Puts.Should().BeEmpty();
         }
 
@@ -88,7 +88,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         {
             _plex.GivenShowOrdering("tvdbAiring", PlexServerStub.ShowOrders);
 
-            FindOrderToTry().Should().BeEquivalentTo(new { Current = "tvdbAiring", Candidate = "", CandidateLabel = "Library default", ToLibraryDefault = true });
+            FindOrderToTry().Should().BeEquivalentTo(new { Current = "tvdbAiring", Candidate = "", CandidateLabel = "Library default" });
         }
 
         [Test]
@@ -106,7 +106,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
             _plex.GivenShowOrdering("tvdbDvd", PlexServerStub.ShowOrders);
             _plex.GivenSectionOrdering("aired");
 
-            FindOrderToTry().Should().BeEquivalentTo(new { Current = "tvdbDvd", CurrentLabel = "Deprecated - TheTVDB (DVD)", Candidate = "tvdbAiring", ToLibraryDefault = false });
+            FindOrderToTry().Should().BeEquivalentTo(new { Current = "tvdbDvd", CurrentLabel = "Deprecated - TheTVDB (DVD)", Candidate = "tvdbAiring" });
         }
 
         [Test]

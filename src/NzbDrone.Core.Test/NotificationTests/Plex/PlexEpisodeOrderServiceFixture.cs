@@ -5,8 +5,10 @@ using FluentAssertions;
 using NLog;
 using NLog.Targets;
 using NUnit.Framework;
+using NzbDrone.Common.Cache;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.Notifications;
+using NzbDrone.Core.Notifications.Plex;
 using NzbDrone.Core.Notifications.Plex.Server;
 using NzbDrone.Core.Test.Framework;
 using NzbDrone.Core.Tv;
@@ -17,6 +19,10 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
     [TestFixture]
     public class PlexEpisodeOrderServiceFixture : CoreTest<PlexEpisodeOrderService>
     {
+        private const string MusicAnalysis = """{"uuid": "00000000-0000-0000-0000-000000000002", "type": "media.generate.music.analysis", "cancellable": false, "userID": 1, "title": "Sonic Analysis", "subtitle": "Processing 2 albums", "progress": 100}""";
+        private const string Refreshing = $$$"""{"MediaContainer": {"size": 2, "Activity": [{"uuid": "00000000-0000-0000-0000-000000000003", "type": "library.update.item.metadata", "cancellable": false, "userID": 1, "title": "Updating Metadata", "subtitle": "Series Title S01", "progress": 12}, {{{MusicAnalysis}}}]}}""";
+        private const string NotRefreshing = $$$"""{"MediaContainer": {"size": 1, "Activity": [{{{MusicAnalysis}}}]}}""";
+
         private PlexServerSettings _settings;
         private PlexServerStub _plex;
         private MemoryTarget _logs;
@@ -30,10 +36,20 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
             var plexEpisodeFileService = Mocker.Resolve<PlexEpisodeFileService>();
             plexEpisodeFileService.PollInterval = TimeSpan.Zero;
             Mocker.SetConstant<IPlexEpisodeFileService>(plexEpisodeFileService);
+            Mocker.SetConstant<ICacheManager>(new CacheManager());
+            Mocker.SetConstant<IPlexShowOrderService>(Mocker.Resolve<PlexShowOrderService>());
 
             Mocker.GetMock<INotificationFactory>().Setup(s => s.Exists(5)).Returns(true);
             Mocker.GetMock<INotificationFactory>().Setup(s => s.Get(5)).Returns(() => new NotificationDefinition { Id = 5, Settings = _settings });
-            Mocker.GetMock<ISeriesService>().Setup(s => s.GetSeries(1)).Returns(new Series { Id = 1, TvdbId = 12345, Title = "Series Title", Path = "/tv/Series Title" });
+            Mocker.GetMock<ISeriesService>().Setup(s => s.GetSeries(1)).Returns(new Series
+            {
+                Id = 1,
+                TvdbId = 12345,
+                Title = "Series Title",
+                Path = "/tv/Series Title",
+                SeasonType = "official",
+                SeasonTypes = new List<SeasonType> { new SeasonType { Name = "Aired Order", Type = "official" } }
+            });
             Mocker.GetMock<IEpisodeService>().Setup(s => s.GetEpisodeBySeries(1)).Returns(new List<Episode>
             {
                 new Episode { Id = 11, SeriesId = 1, SeasonNumber = 1, EpisodeNumber = 1, Title = "Pilot", AirDate = "2010-01-05", EpisodeFileId = 21 },
@@ -62,6 +78,14 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
             Subject.Execute(new MatchPlexEpisodeOrderCommand(1, 5));
         }
 
+        private static readonly (string, string, string)[] Shifted = { ("plex://episode/1", "Second Night", PlexServerStub.File1), ("plex://episode/2", "Third Day", PlexServerStub.File2) };
+        private static readonly (string, string, string)[] Right = { ("plex://episode/1", "Pilot", PlexServerStub.File1), ("plex://episode/2", "Second Night", PlexServerStub.File2) };
+
+        private void GivenLeavesPerRead(params (string, string, string)[][] reads)
+        {
+            _plex.Given("/library/metadata/1001/allLeaves", reads.Select(PlexServerStub.Leaves).ToArray());
+        }
+
         private List<string> Logged(LogLevel level)
         {
             return _logs.Logs.Where(l => l.StartsWith(level.Name + "|")).Select(l => l.Substring(level.Name.Length + 1)).ToList();
@@ -77,13 +101,17 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         }
 
         [Test]
-        public void should_warn_with_the_first_file_plex_shows_as_another_episode()
+        public void should_warn_with_the_first_file_plex_shows_as_another_episode_when_the_library_default_is_sonarrs_order()
         {
-            _plex.GivenLeaves(("plex://episode/1", "Second Night", PlexServerStub.File1), ("plex://episode/2", "Third Day", PlexServerStub.File2));
+            _plex.GivenLeaves(Shifted);
+            _plex.GivenSectionOrdering("aired");
 
             Execute();
 
-            Logged(LogLevel.Info).Should().Equal("Plex episode check for Series Title: 0 match, 1 shifted, 1 differ, 0 undecided, 0 unmatched in Plex, 0 not listed in Plex");
+            _plex.Puts.Should().BeEmpty();
+            Logged(LogLevel.Info).Should().Equal(
+                "Plex's library default for Series Title is Sonarr's episode order (Deprecated - TheTVDB (Aired)); no other order to try",
+                "Plex episode check for Series Title: 0 match, 1 shifted, 1 differ, 0 undecided, 0 unmatched in Plex, 0 not listed in Plex");
             Logged(LogLevel.Warn).Should().Equal("Plex's episode order for Series Title differs from Sonarr's: it shows 1 of 2 files as other episodes (first: Season 01/Series Title - S01E01.mkv as 'Second Night')");
             ExceptionVerification.ExpectedWarns(1);
         }
@@ -197,6 +225,121 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
             Execute();
 
             _plex.Requests.Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_change_to_the_tvdb_order_named_as_sonarrs_when_more_files_match()
+        {
+            GivenLeavesPerRead(Shifted, Right);
+
+            Execute();
+
+            _plex.Puts.Should().Equal("/library/metadata/1001/prefs?showOrdering=tvdbAiring", "/library/metadata/1001/refresh");
+            Logged(LogLevel.Info).Should().Equal(
+                "Changed Plex episode order for Series Title to Deprecated - TheTVDB (Aired): 2 of 2 files match, 0 before",
+                "Plex episode check for Series Title: 2 match, 0 shifted, 0 differ, 0 undecided, 0 unmatched in Plex, 0 not listed in Plex");
+            Logged(LogLevel.Warn).Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_read_plexs_episodes_only_after_the_refresh_ends()
+        {
+            GivenLeavesPerRead(Shifted, Right);
+            _plex.Given("/activities", NotRefreshing, Refreshing, Refreshing, NotRefreshing);
+
+            Execute();
+
+            _plex.Requests.SkipWhile(r => r != "/library/metadata/1001/refresh").Should().Equal(
+                "/library/metadata/1001/refresh", "/activities", "/activities", "/activities", "/activities", "/library/metadata/1001/allLeaves");
+            Logged(LogLevel.Info).First().Should().StartWith("Changed Plex episode order for Series Title to Deprecated - TheTVDB (Aired)");
+        }
+
+        [Test]
+        public void should_restore_the_order_and_warn_when_the_try_matches_no_more_files()
+        {
+            GivenLeavesPerRead(Shifted);
+
+            Execute();
+
+            _plex.Puts.Should().Equal("/library/metadata/1001/prefs?showOrdering=tvdbAiring", "/library/metadata/1001/refresh", "/library/metadata/1001/prefs?showOrdering=", "/library/metadata/1001/refresh");
+            Logged(LogLevel.Info).Should().Equal(
+                "Kept Plex episode order Library default for Series Title: 0 of 2 files match, 0 with Deprecated - TheTVDB (Aired)",
+                "Plex episode check for Series Title: 0 match, 1 shifted, 1 differ, 0 undecided, 0 unmatched in Plex, 0 not listed in Plex");
+            Logged(LogLevel.Warn).Should().ContainSingle().Which.Should().StartWith("Plex's episode order for Series Title differs from Sonarr's");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_keep_sonarrs_order_when_the_library_default_matches_as_many_files()
+        {
+            _plex.GivenShowOrdering("tvdbAiring", PlexServerStub.ShowOrders);
+            GivenLeavesPerRead(Shifted);
+
+            Execute();
+
+            _plex.Puts.Should().Equal("/library/metadata/1001/prefs?showOrdering=", "/library/metadata/1001/refresh", "/library/metadata/1001/prefs?showOrdering=tvdbAiring", "/library/metadata/1001/refresh");
+            Logged(LogLevel.Info).First().Should().Be("Kept Plex episode order Deprecated - TheTVDB (Aired) for Series Title: 0 of 2 files match, 0 with Library default");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_not_try_an_order_again_while_the_same_files_are_shifted()
+        {
+            GivenLeavesPerRead(Shifted);
+
+            Execute();
+            Execute();
+
+            _plex.Puts.Should().HaveCount(4);
+            ExceptionVerification.ExpectedWarns(2);
+        }
+
+        [Test]
+        public void should_restore_the_order_when_plex_is_still_refreshing_after_the_try()
+        {
+            GivenLeavesPerRead(Shifted);
+            _plex.Given("/activities", Refreshing);
+
+            Execute();
+
+            _plex.Puts.Should().Equal("/library/metadata/1001/prefs?showOrdering=tvdbAiring", "/library/metadata/1001/refresh", "/library/metadata/1001/prefs?showOrdering=", "/library/metadata/1001/refresh");
+            Logged(LogLevel.Info).First().Should().Be("Plex was still busy with Series Title after the episode order change; Library default restored");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_restore_the_order_and_fail_when_plex_fails_during_the_try()
+        {
+            _plex.Given("/library/metadata/1001/allLeaves", PlexServerStub.Leaves(Shifted), "");
+
+            Assert.Throws<PlexException>(Execute);
+
+            _plex.Puts.Should().Equal("/library/metadata/1001/prefs?showOrdering=tvdbAiring", "/library/metadata/1001/refresh", "/library/metadata/1001/prefs?showOrdering=", "/library/metadata/1001/refresh");
+        }
+
+        [Test]
+        public void should_warn_that_the_tried_order_is_left_when_restoring_it_fails()
+        {
+            _plex.Given("/library/metadata/1001/allLeaves", PlexServerStub.Leaves(Shifted), "");
+            _plex.Given("/library/metadata/1001/prefs", "", """{"MediaContainer": {"error": "Unauthorized"}}""");
+
+            Assert.Throws<PlexException>(Execute);
+
+            Logged(LogLevel.Warn).Should().Equal("Plex episode order for Series Title may be left at Deprecated - TheTVDB (Aired): restoring Library default failed");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_warn_that_the_tried_order_is_left_and_still_log_the_check_when_restoring_it_after_no_gain_fails()
+        {
+            GivenLeavesPerRead(Shifted);
+            _plex.Given("/library/metadata/1001/prefs", "", """{"MediaContainer": {"error": "Unauthorized"}}""");
+
+            Execute();
+
+            Logged(LogLevel.Warn).First().Should().Be("Plex episode order for Series Title may be left at Deprecated - TheTVDB (Aired): restoring Library default failed");
+            Logged(LogLevel.Info).Should().Equal("Plex episode check for Series Title: 0 match, 1 shifted, 1 differ, 0 undecided, 0 unmatched in Plex, 0 not listed in Plex");
+            ExceptionVerification.ExpectedWarns(2);
         }
     }
 }

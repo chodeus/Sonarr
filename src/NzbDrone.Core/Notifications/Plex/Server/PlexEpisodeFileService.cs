@@ -11,6 +11,7 @@ namespace NzbDrone.Core.Notifications.Plex.Server
     {
         List<PlexShow> FindShows(int tvdbId, string seriesPath, PlexServerSettings settings);
         Dictionary<string, List<PlexEpisode>> WaitForEpisodeFiles(PlexShow show, IReadOnlyCollection<string> paths, PlexServerSettings settings);
+        bool WaitForRefresh(PlexServerSettings settings);
     }
 
     public class PlexEpisodeFileService : IPlexEpisodeFileService
@@ -89,6 +90,22 @@ namespace NzbDrone.Core.Notifications.Plex.Server
             }
 
             return null;
+        }
+
+        // Plex lists a show's refresh as library.update.item.metadata with no section, so any running one is waited out; false if one still runs at the last poll
+        public bool WaitForRefresh(PlexServerSettings settings)
+        {
+            for (var poll = 1; poll <= MaxPolls; poll++)
+            {
+                Thread.Sleep(PollInterval);
+
+                if (_plexServerProxy.GetActivities(settings).None(a => a.Type == "library.update.item.metadata"))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // MapFrom/MapTo as in PlexServerService.UpdateSections, for paths under MapFrom only; not by OsPath's minus, which gives "/" under a root MapFrom
