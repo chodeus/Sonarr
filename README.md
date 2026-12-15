@@ -95,10 +95,15 @@
   - Each chart has a screen-reader label with its title and every value, where a screen reader used to say only "image".
   - Color impaired stripes run on across tile edges, where they used to break into a grid.
   - Bar chart grid lines use the theme's gray. The old color was invalid, so the canvas ignored it.
+- **Plex shows each file as the episode Sonarr has it as** — branch [`feat/plex-episode-order-weekly`](https://github.com/chodeus/Sonarr/tree/feat/plex-episode-order-weekly), the top of a stack built up from `feat/plex-episode-order-api` (then `-match`, `-lookup`, `-check`, `feat/plex-episode-order`, `-switch`) and pinned alone, not submitted
+  - New **Match Episode Order** option on the Plex Media Server connection, off by default.
+  - After an import or rename, and once a week (System → Tasks → Match Plex Episode Orders), Sonarr checks that Plex shows each file as Sonarr's episode, and logs the counts.
+  - When Plex shows files as other episodes, Sonarr sets the show in Plex to the TheTVDB order named like the series' Episode Order (or back to the library default if it's already on that), and keeps it only if more files match; otherwise it restores the old order. A TMDB order set on the show is left alone.
+  - Warns when Plex has no show with the series' TVDB id, hasn't matched some files, or (weekly) holds none of the connection's series in a TV library folder: check Map Paths From/To.
 
 ## How the build works
 
-- Each change is its own branch off `develop` in [chodeus/Sonarr](https://github.com/chodeus/Sonarr), or off the branch it builds on, listed after it. A branch holds only its change, as upstream-style commits with no review rounds or fork-only files, so it can be cherry-picked or opened upstream as it is.
+- Each change is its own branch off `develop` in [chodeus/Sonarr](https://github.com/chodeus/Sonarr), or off the branch it builds on, listed after it. A stack can instead be listed as its top branch alone, which carries the branches under it. A branch holds only its change, as upstream-style commits with no review rounds or fork-only files, so it can be cherry-picked or opened upstream as it is.
 - `meta.json` lists them in `pr_branches`, each at the commit in `pr_shas`. The `update` workflow, every 3 hours, follows upstream `develop` and the base image, and a change to either triggers a build. It never moves `pr_shas`, so a branch can be pushed for review without reaching the image.
 - `build.sh source` merges the branches into `develop` in the listed order. If one no longer merges, the build fails and names it; rebase that branch onto `develop`.
 - `build.sh compile` follows upstream's own CI build. NuGet advisories are logged rather than fatal, because upstream suppresses them one at a time and a new one would otherwise stop every image update.
