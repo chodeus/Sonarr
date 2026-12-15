@@ -68,6 +68,9 @@ namespace NzbDrone.Core.Notifications.Plex.Server
         [FieldDefinition(10, Label = "NotificationsPlexSettingsMatchEpisodeOrder", Type = FieldType.Checkbox, HelpText = "NotificationsPlexSettingsMatchEpisodeOrderHelpText")]
         public bool MatchEpisodeOrder { get; set; }
 
+        [FieldDefinition(11, Label = "NotificationsPlexSettingsTmdbToken", Type = FieldType.Textbox, Privacy = PrivacyLevel.ApiKey, Advanced = true, HelpText = "NotificationsPlexSettingsTmdbTokenHelpText", HelpLink = "https://www.themoviedb.org/settings/api")]
+        public string TmdbToken { get; set; }
+
         public bool IsValid => !string.IsNullOrWhiteSpace(Host);
 
         public override NzbDroneValidationResult Validate()

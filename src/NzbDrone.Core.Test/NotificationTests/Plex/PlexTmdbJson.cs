@@ -16,7 +16,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
 
         public static string Season(int season, params (string Name, string AirDate)[] episodes)
         {
-            var list = episodes.Select((e, i) => $$"""{"air_date":"{{e.AirDate}}","episode_number":{{i + 1}},"episode_type":"standard","id":{{3000 + i}},"name":"{{e.Name}}","overview":"","production_code":"","runtime":22,"season_number":{{season}},"show_id":1001,"still_path":null,"vote_average":0.0,"vote_count":0,"crew":[],"guest_stars":[]}""");
+            var list = episodes.Select((e, i) => $$"""{"air_date":{{(e.AirDate == null ? "null" : $"\"{e.AirDate}\"")}},"episode_number":{{i + 1}},"episode_type":"standard","id":{{3000 + i}},"name":"{{e.Name}}","overview":"","production_code":"","runtime":22,"season_number":{{season}},"show_id":1001,"still_path":null,"vote_average":0.0,"vote_count":0,"crew":[],"guest_stars":[]}""");
 
             return $$"""{"_id":"0123456789abcdef0000000{{season}}","air_date":"2010-01-01","episodes":[{{string.Join(",", list)}}],"id":{{2000 + season}},"name":"Season {{season}}","networks":[],"overview":"","poster_path":null,"season_number":{{season}},"vote_average":0.0}""";
         }

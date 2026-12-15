@@ -116,7 +116,7 @@ namespace NzbDrone.Core.Notifications.Plex.Server
         // Keeps the tried order only if more files match; scores the same files so the counts compare
         private PlexEpisodeScore MatchOrder(Series series, PlexShow show, PlexServerSettings settings, PlexEpisodeScore score)
         {
-            var orderTry = _plexShowOrderService.FindOrderToTry(series, show, score.Shifted.Select(s => s.FileId).ToList(), settings);
+            var orderTry = _plexShowOrderService.FindOrderToTry(series, show, score, settings);
 
             if (orderTry == null)
             {
@@ -249,21 +249,6 @@ namespace NzbDrone.Core.Notifications.Plex.Server
         private static string FilePath(Series series, EpisodeFile file)
         {
             return Path.Combine(series.Path, file.RelativePath);
-        }
-
-        private class PlexEpisodeScore
-        {
-            public PlexEpisodeScore(List<EpisodeFile> files)
-            {
-                Files = files;
-            }
-
-            public List<EpisodeFile> Files { get; }
-            public Dictionary<PlexEpisodeMatch, int> Verdicts { get; } = Enum.GetValues<PlexEpisodeMatch>().ToDictionary(v => v, _ => 0);
-            public List<(int FileId, string Shown)> Shifted { get; } = new();
-            public int Unmatched { get; set; }
-            public int NotListed { get; set; }
-            public int Right => Verdicts[PlexEpisodeMatch.Right];
         }
     }
 }

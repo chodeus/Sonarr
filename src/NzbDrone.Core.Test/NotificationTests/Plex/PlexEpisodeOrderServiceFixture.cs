@@ -40,6 +40,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
             plexEpisodeFileService.PollInterval = TimeSpan.Zero;
             Mocker.SetConstant<IPlexEpisodeFileService>(plexEpisodeFileService);
             Mocker.SetConstant<ICacheManager>(new CacheManager());
+            Mocker.SetConstant<IPlexOrderScorer>(Mocker.Resolve<PlexOrderScorer>());
             Mocker.SetConstant<IPlexShowOrderService>(Mocker.Resolve<PlexShowOrderService>());
 
             Mocker.GetMock<INotificationFactory>().Setup(s => s.Exists(5)).Returns(true);
@@ -116,7 +117,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
 
             _plex.Puts.Should().BeEmpty();
             Logged(LogLevel.Info).Should().Equal(
-                "Plex's library default for Series Title is Sonarr's episode order (Deprecated - TheTVDB (Aired)); no other order to try",
+                "No other Plex episode order for Series Title could be compared; episode order not changed",
                 "Plex episode check for Series Title: 0 match, 1 shifted, 1 differ, 0 undecided, 0 unmatched in Plex, 0 not listed in Plex");
             Logged(LogLevel.Warn).Should().Equal("Plex's episode order for Series Title differs from Sonarr's: it shows 1 of 2 files as other episodes (first: Season 01/Series Title - S01E01.mkv as 'Second Night')");
             ExceptionVerification.ExpectedWarns(1);
