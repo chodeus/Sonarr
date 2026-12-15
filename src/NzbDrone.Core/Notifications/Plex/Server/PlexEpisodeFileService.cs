@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using NzbDrone.Common.Disk;
@@ -19,6 +20,7 @@ namespace NzbDrone.Core.Notifications.Plex.Server
     public class PlexEpisodeFileService : IPlexEpisodeFileService
     {
         private const int MaxPolls = 12;
+        private const string TmdbGuidPrefix = "tmdb://";
 
         private readonly IPlexServerProxy _plexServerProxy;
 
@@ -56,8 +58,20 @@ namespace NzbDrone.Core.Notifications.Plex.Server
             return (holdingSections.Any() ? holdingSections : sections)
                 .SelectMany(section => _plexServerProxy.GetSeries(section.Id, settings)
                     .Where(show => show.Guids.Any(g => g.Id == tvdbGuid))
-                    .Select(show => new PlexShow(section.Id, show.Id)))
+                    .Select(show => new PlexShow(section.Id, show.Id, TmdbId(show))))
                 .ToList();
+        }
+
+        // Plex's own TMDb match for the show; 0 when it has none or lists two (a mis-match)
+        private static int TmdbId(PlexSeries show)
+        {
+            var ids = show.Guids
+                .Where(g => g.Id != null && g.Id.StartsWith(TmdbGuidPrefix, StringComparison.Ordinal))
+                .Select(g => int.TryParse(g.Id.AsSpan(TmdbGuidPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0)
+                .Distinct()
+                .ToList();
+
+            return ids.Count == 1 ? ids[0] : 0;
         }
 
         // The series whose folder a TV section holds: Plex can't list the files of the rest
@@ -154,5 +168,5 @@ namespace NzbDrone.Core.Notifications.Plex.Server
         }
     }
 
-    public record PlexShow(int SectionId, int RatingKey);
+    public record PlexShow(int SectionId, int RatingKey, int TmdbId = 0);
 }

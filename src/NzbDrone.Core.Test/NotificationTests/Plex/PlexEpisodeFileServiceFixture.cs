@@ -39,6 +39,24 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
             _plex.Requests.Should().Equal("/library/sections", "/library/sections/2/all");
         }
 
+        [TestCase("""{"id": "tmdb://67890"}""", 67890)]
+        [TestCase("""{"id": "tmdb://"}""", 0)]
+        [TestCase("""{"id": "tmdb://tt67890"}""", 0)]
+        [TestCase("""{"id": "tmdb://-67890"}""", 0)]
+        [TestCase("{}", 0)]
+        [TestCase("""{"id": "tmdb://67890"}, {"id": "tmdb://67890"}""", 67890)]
+        [TestCase("""{"id": "tmdb://67890"}, {"id": "tmdb://11111"}""", 0)]
+        public void should_take_the_tmdb_id_plex_matched_the_show_to(string tmdbGuid, int tmdbId)
+        {
+            _plex.Given("/library/sections/2/all", $$$"""
+                {"MediaContainer": {"size": 1, "librarySectionID": 2, "title1": "TV Shows", "viewGroup": "show", "Metadata": [
+                  {"ratingKey": "1001", "guid": "plex://show/0123456789abcdef01234567", "type": "show", "title": "Series Title", "Guid": [{"id": "imdb://tt0000001"}, {{{tmdbGuid}}}, {"id": "tvdb://12345"}]}
+                ]}}
+                """);
+
+            Subject.FindShows(12345, "/tv/Series Title", _settings).Should().Equal(new PlexShow(2, 1001, tmdbId));
+        }
+
         [Test]
         public void should_look_in_every_tv_section_when_none_holds_the_series()
         {
