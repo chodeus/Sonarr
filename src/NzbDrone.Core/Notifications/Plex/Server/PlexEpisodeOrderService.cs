@@ -35,14 +35,21 @@ namespace NzbDrone.Core.Notifications.Plex.Server
 
         public void Execute(MatchPlexEpisodeOrderCommand message)
         {
-            // The connection can be deleted or the option turned off while the command is queued
+            // The connection can be deleted, disabled or the option turned off while the command is queued
             if (!_notificationFactory.Exists(message.NotificationId) ||
-                _notificationFactory.Get(message.NotificationId).Settings is not PlexServerSettings { MatchEpisodeOrder: true } settings)
+                MatchingSettings(_notificationFactory.Get(message.NotificationId)) is not { } settings)
             {
                 return;
             }
 
-            var series = _seriesService.GetSeries(message.SeriesId);
+            // The series can be deleted while the check is queued
+            var series = _seriesService.FindSeries(new[] { message.SeriesId }).SingleOrDefault();
+
+            if (series == null)
+            {
+                return;
+            }
+
             var files = _mediaFileService.GetFilesBySeries(series.Id);
 
             if (files.Empty())
@@ -75,6 +82,12 @@ namespace NzbDrone.Core.Notifications.Plex.Server
 
                 LogScore(series, score);
             }
+        }
+
+        // The settings of a connection the UI shows as enabled (a trigger on) with the option on, else null
+        internal static PlexServerSettings MatchingSettings(NotificationDefinition definition)
+        {
+            return definition.Enable && definition.Settings is PlexServerSettings { MatchEpisodeOrder: true } settings ? settings : null;
         }
 
         // Re-reads the files after each wait: Push drops a check queued for a file imported meanwhile as a duplicate of this running one

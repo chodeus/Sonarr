@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FluentAssertions;
+using Moq;
 using NLog;
 using NLog.Targets;
 using NUnit.Framework;
@@ -24,6 +25,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         private const string NotRefreshing = $$$"""{"MediaContainer": {"size": 1, "Activity": [{{{MusicAnalysis}}}]}}""";
 
         private PlexServerSettings _settings;
+        private bool _onDownload;
         private PlexServerStub _plex;
         private MemoryTarget _logs;
 
@@ -31,6 +33,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         public void Setup()
         {
             _settings = new PlexServerSettings { Host = "plex", Port = 32400, AuthToken = "0123456789abcdefghij", MatchEpisodeOrder = true };
+            _onDownload = true;
             _plex = new PlexServerStub(Mocker);
 
             var plexEpisodeFileService = Mocker.Resolve<PlexEpisodeFileService>();
@@ -40,15 +43,18 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
             Mocker.SetConstant<IPlexShowOrderService>(Mocker.Resolve<PlexShowOrderService>());
 
             Mocker.GetMock<INotificationFactory>().Setup(s => s.Exists(5)).Returns(true);
-            Mocker.GetMock<INotificationFactory>().Setup(s => s.Get(5)).Returns(() => new NotificationDefinition { Id = 5, Settings = _settings });
-            Mocker.GetMock<ISeriesService>().Setup(s => s.GetSeries(1)).Returns(new Series
+            Mocker.GetMock<INotificationFactory>().Setup(s => s.Get(5)).Returns(() => new NotificationDefinition { Id = 5, OnDownload = _onDownload, Settings = _settings });
+            Mocker.GetMock<ISeriesService>().Setup(s => s.FindSeries(It.Is<IEnumerable<int>>(ids => ids.SequenceEqual(new[] { 1 })))).Returns(new List<Series>
             {
-                Id = 1,
-                TvdbId = 12345,
-                Title = "Series Title",
-                Path = "/tv/Series Title",
-                SeasonType = "official",
-                SeasonTypes = new List<SeasonType> { new SeasonType { Name = "Aired Order", Type = "official" } }
+                new Series
+                {
+                    Id = 1,
+                    TvdbId = 12345,
+                    Title = "Series Title",
+                    Path = "/tv/Series Title",
+                    SeasonType = "official",
+                    SeasonTypes = new List<SeasonType> { new SeasonType { Name = "Aired Order", Type = "official" } }
+                }
             });
             Mocker.GetMock<IEpisodeService>().Setup(s => s.GetEpisodeBySeries(1)).Returns(new List<Episode>
             {
@@ -208,6 +214,16 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         }
 
         [Test]
+        public void should_send_nothing_when_the_connection_has_every_trigger_off()
+        {
+            _onDownload = false;
+
+            Execute();
+
+            _plex.Requests.Should().BeEmpty();
+        }
+
+        [Test]
         public void should_send_nothing_when_the_series_has_no_files()
         {
             Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesBySeries(1)).Returns(new List<EpisodeFile>());
@@ -215,6 +231,17 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
             Execute();
 
             _plex.Requests.Should().BeEmpty();
+        }
+
+        [Test]
+        public void should_send_nothing_when_the_series_was_deleted()
+        {
+            Mocker.GetMock<ISeriesService>().Setup(s => s.FindSeries(It.IsAny<IEnumerable<int>>())).Returns(new List<Series>());
+
+            Execute();
+
+            _plex.Requests.Should().BeEmpty();
+            ExceptionVerification.ExpectedErrors(0);
         }
 
         [Test]

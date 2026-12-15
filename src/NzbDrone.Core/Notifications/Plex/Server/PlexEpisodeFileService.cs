@@ -4,12 +4,14 @@ using System.Linq;
 using System.Threading;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Core.Tv;
 
 namespace NzbDrone.Core.Notifications.Plex.Server
 {
     public interface IPlexEpisodeFileService
     {
         List<PlexShow> FindShows(int tvdbId, string seriesPath, PlexServerSettings settings);
+        List<Series> SeriesInSections(IEnumerable<Series> series, PlexServerSettings settings);
         Dictionary<string, List<PlexEpisode>> WaitForEpisodeFiles(PlexShow show, IReadOnlyCollection<string> paths, PlexServerSettings settings);
         bool WaitForRefresh(PlexServerSettings settings);
     }
@@ -48,15 +50,29 @@ namespace NzbDrone.Core.Notifications.Plex.Server
         private List<PlexShow> FindShowsNow(int tvdbId, string seriesPath, PlexServerSettings settings)
         {
             var tvdbGuid = $"tvdb://{tvdbId}";
-            var plexPath = new OsPath(MapPath(seriesPath, settings));
             var sections = _plexServerProxy.GetTvSections(settings);
-            var holdingSections = sections.Where(s => s.Locations.Any(l => new OsPath(l.Path).Contains(plexPath))).ToList();
+            var holdingSections = HoldingSections(sections, seriesPath, settings);
 
             return (holdingSections.Any() ? holdingSections : sections)
                 .SelectMany(section => _plexServerProxy.GetSeries(section.Id, settings)
                     .Where(show => show.Guids.Any(g => g.Id == tvdbGuid))
                     .Select(show => new PlexShow(section.Id, show.Id)))
                 .ToList();
+        }
+
+        // The series whose folder a TV section holds: Plex can't list the files of the rest
+        public List<Series> SeriesInSections(IEnumerable<Series> series, PlexServerSettings settings)
+        {
+            var sections = _plexServerProxy.GetTvSections(settings);
+
+            return series.Where(s => HoldingSections(sections, s.Path, settings).Any()).ToList();
+        }
+
+        private static List<PlexSection> HoldingSections(List<PlexSection> sections, string seriesPath, PlexServerSettings settings)
+        {
+            var plexPath = new OsPath(MapPath(seriesPath, settings));
+
+            return sections.Where(s => s.Locations.Any(l => new OsPath(l.Path).Contains(plexPath))).ToList();
         }
 
         // Plex's episodes keyed by Sonarr path once Plex lists every path; at the last poll, the paths it lists; null if the section is still busy.

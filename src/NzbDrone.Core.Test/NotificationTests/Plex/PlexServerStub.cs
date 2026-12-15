@@ -19,6 +19,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         public const string ShowOrders = ":Library default|tmdbAiring:The Movie Database (Aired)|tvdbAiring:Deprecated - TheTVDB (Aired)|tvdbDvd:Deprecated - TheTVDB (DVD)";
 
         private readonly Dictionary<string, Queue<string>> _responses = new();
+        private readonly HashSet<string> _downHosts = new();
 
         public PlexServerStub(AutoMoqer mocker)
         {
@@ -55,6 +56,12 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         public void Given(string path, params string[] bodies)
         {
             _responses[path] = new Queue<string>(bodies);
+        }
+
+        // As the real HttpClient fails when nothing listens on the host
+        public void GivenDown(string host)
+        {
+            _downHosts.Add(host);
         }
 
         public void GivenShowGuid(params string[] guidPerPoll)
@@ -107,6 +114,11 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         private HttpResponse Respond(HttpRequest request)
         {
             Requests.Add(request.Url.Path);
+
+            if (_downHosts.Contains(request.Url.Host))
+            {
+                throw new HttpRequestException($"Connection refused ({request.Url.Host}:{request.Url.Port})");
+            }
 
             if (request.Method == HttpMethod.Put)
             {
