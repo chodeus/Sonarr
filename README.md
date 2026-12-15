@@ -95,10 +95,10 @@
   - Each chart has a screen-reader label with its title and every value, where a screen reader used to say only "image".
   - Color impaired stripes run on across tile edges, where they used to break into a grid.
   - Bar chart grid lines use the theme's gray. The old color was invalid, so the canvas ignored it.
-- **Plex shows each file as the episode Sonarr has it as** — branch [`feat/plex-episode-order-weekly`](https://github.com/chodeus/Sonarr/tree/feat/plex-episode-order-weekly), the top of a stack built up from `feat/plex-episode-order-api` (then `-match`, `-lookup`, `-check`, `feat/plex-episode-order`, `-switch`) and pinned alone, not submitted
-  - New **Match Episode Order** option on the Plex Media Server connection, off by default.
+- **Plex shows each file as the episode Sonarr has it as** — branch [`feat/plex-episode-order-tmdb-choice`](https://github.com/chodeus/Sonarr/tree/feat/plex-episode-order-tmdb-choice), the top of a stack built up from `feat/plex-episode-order-api` (then `-match`, `-lookup`, `-check`, `feat/plex-episode-order`, `-switch`, `-weekly`, `-tmdb`, `-tmdb-score`) and pinned alone, not submitted
+  - New **Match Episode Order** option on the Plex Media Server connection, off by default, and an optional **TMDb Token** (Advanced).
   - After an import or rename, and once a week (System → Tasks → Match Plex Episode Orders), Sonarr checks that Plex shows each file as Sonarr's episode, and logs the counts.
-  - When Plex shows files as other episodes, Sonarr sets the show in Plex to the TheTVDB order named like the series' Episode Order (or back to the library default if it's already on that), and keeps it only if more files match; otherwise it restores the old order. A TMDB order set on the show is left alone.
+  - When Plex shows files as other episodes, Sonarr first compares, without changing Plex, the orders Plex offers for the show: the TheTVDB order named like the series' Episode Order and, with a TMDb token, TMDB's aired order and episode groups. It tries the one that would match the most files, if more than match now (a tie goes to TMDB), keeps it only if more files really match, and otherwise restores the old order; the next check tries the next best.
   - Warns when Plex has no show with the series' TVDB id, hasn't matched some files, or (weekly) holds none of the connection's series in a TV library folder: check Map Paths From/To.
 
 ## How the build works
