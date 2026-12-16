@@ -271,7 +271,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         public void should_read_plexs_episodes_only_after_the_refresh_ends()
         {
             GivenLeavesPerRead(Shifted, Right);
-            _plex.Given("/activities", PlexServerStub.NotRefreshing, PlexServerStub.Refreshing, PlexServerStub.Refreshing, PlexServerStub.NotRefreshing);
+            _plex.Given("/activities", PlexServerStub.NotRefreshing, PlexServerStub.NotRefreshing, PlexServerStub.Refreshing, PlexServerStub.Refreshing, PlexServerStub.NotRefreshing);
 
             Execute();
 
@@ -341,13 +341,46 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         public void should_restore_the_order_when_plex_is_still_refreshing_after_the_try()
         {
             GivenLeavesPerRead(Shifted);
-            _plex.Given("/activities", PlexServerStub.Refreshing);
+            _plex.Given("/activities", PlexServerStub.NotRefreshing, PlexServerStub.NotRefreshing, PlexServerStub.Refreshing);
 
             Execute();
 
             _plex.Puts.Should().Equal("/library/metadata/1001/prefs?showOrdering=tvdbAiring", "/library/metadata/1001/refresh", "/library/metadata/1001/prefs?showOrdering=", "/library/metadata/1001/refresh");
             Logged(LogLevel.Info).First().Should().Be("Plex was still busy with Series Title after the episode order change; Library default restored");
             ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_not_try_an_order_while_plex_is_refreshing_metadata()
+        {
+            GivenLeavesPerRead(Shifted);
+            _plex.Given("/activities", PlexServerStub.Refreshing);
+
+            Execute();
+
+            _plex.Puts.Should().BeEmpty();
+            Logged(LogLevel.Info).Should().Equal(
+                "Plex is busy refreshing metadata; episode order for Series Title not tried",
+                "Plex episode check for Series Title: 0 match, 1 shifted, 1 differ, 0 undecided, 0 unmatched in Plex, 0 not listed in Plex");
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        [Test]
+        public void should_wait_longer_for_the_refresh_of_a_series_with_more_files()
+        {
+            var extras = Enumerable.Range(1, 478).Select(i => (Guid: $"plex://episode/x{i}", Title: $"Extra {i}", File: $"/tv/Series Title/Season 02/Series Title - S02E{i:D3}.mkv")).ToArray();
+            Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesBySeries(1)).Returns(new List<EpisodeFile>
+            {
+                new EpisodeFile { Id = 21, SeriesId = 1, RelativePath = "Season 01/Series Title - S01E01.mkv" },
+                new EpisodeFile { Id = 22, SeriesId = 1, RelativePath = "Season 01/Series Title - S01E02.mkv" }
+            }.Concat(extras.Select((e, i) => new EpisodeFile { Id = 1000 + i, SeriesId = 1, RelativePath = e.File.Substring("/tv/Series Title/".Length) })).ToList());
+            GivenLeavesPerRead(Shifted.Concat(extras).ToArray(), Right.Concat(extras).ToArray());
+            _plex.Given("/activities", new[] { PlexServerStub.NotRefreshing, PlexServerStub.NotRefreshing }.Concat(Enumerable.Repeat(PlexServerStub.Refreshing, 20)).Append(PlexServerStub.NotRefreshing).ToArray());
+
+            Execute();
+
+            _plex.Puts.Should().Equal("/library/metadata/1001/prefs?showOrdering=tvdbAiring", "/library/metadata/1001/refresh");
+            Logged(LogLevel.Info).First().Should().Be("Changed Plex episode order for Series Title to Deprecated - TheTVDB (Aired): 2 of 480 files match, 0 before");
         }
 
         [Test]

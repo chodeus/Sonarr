@@ -123,6 +123,13 @@ namespace NzbDrone.Core.Notifications.Plex.Server
                 return score;
             }
 
+            // Plex lists a show's refresh queued behind a running one only once it starts: try only once none runs
+            if (!_plexEpisodeFileService.WaitForRefresh(settings, 0))
+            {
+                _logger.Info("Plex is busy refreshing metadata; episode order for {0} not tried", series.Title);
+                return score;
+            }
+
             var tried = TryOrder(series, show, settings, score.Files, orderTry);
 
             if (tried != null && tried.Right > score.Right)

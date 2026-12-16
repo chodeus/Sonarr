@@ -1700,7 +1700,7 @@
   "NotificationsPlexSettingsAuthToken": "Auth Token",
   "NotificationsPlexSettingsAuthenticateWithPlexTv": "Authenticate with Plex.tv",
   "NotificationsPlexSettingsMatchEpisodeOrder": "Match Episode Order",
-  "NotificationsPlexSettingsMatchEpisodeOrderHelpText": "After an import or rename, and once a week for the series in Plex's TV libraries, check that Plex shows each file as Sonarr's episode. If some show as other episodes, and the series isn't continuing or upcoming, try the order that would match the most files: the TheTVDB order Sonarr uses or, with a TMDb token, a TMDB order. A show already on Sonarr's order tries the library default when Sonarr can't compare it. Keep the order only if more files match; if not, the next check tries the next best",
+  "NotificationsPlexSettingsMatchEpisodeOrderHelpText": "After an import or rename, and once a week for the series in Plex's TV libraries, check that Plex shows each file as Sonarr's episode. If some show as other episodes, and the series isn't continuing or upcoming, try the order that would match the most files: the TheTVDB order Sonarr uses or, with a TMDb token, a TMDB order. Such a show already on Sonarr's order tries the library default when Sonarr can't compare it. Keep the order only if more files match; if not, the next check tries the next best",
   "NotificationsPlexSettingsServer": "Server",
   "NotificationsPlexSettingsServerHelpText": "Select server from plex.tv account after authenticating",
   "NotificationsPlexSettingsTmdbToken": "TMDb Token",
