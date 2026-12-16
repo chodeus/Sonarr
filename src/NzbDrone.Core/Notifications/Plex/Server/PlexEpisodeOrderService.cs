@@ -154,7 +154,7 @@ namespace NzbDrone.Core.Notifications.Plex.Server
             {
                 _plexShowOrderService.SetOrder(show, orderTry.Candidate, settings);
 
-                if (!_plexEpisodeFileService.WaitForRefresh(settings))
+                if (!_plexEpisodeFileService.WaitForRefresh(settings, files.Count))
                 {
                     return null;
                 }

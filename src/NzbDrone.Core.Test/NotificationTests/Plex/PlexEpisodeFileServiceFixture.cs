@@ -203,5 +203,27 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
             titles[PlexServerStub.File1].Should().Equal("Pilot");
             titles[PlexServerStub.File2].Should().Equal("Second Night");
         }
+
+        [TestCase(2, 12)]
+        [TestCase(480, 48)]
+        [TestCase(2000, 120)]
+        public void should_give_up_on_a_refresh_after_one_poll_per_ten_files_from_12_polls_to_120(int fileCount, int polls)
+        {
+            _plex.Given("/activities", PlexServerStub.Refreshing);
+
+            Subject.WaitForRefresh(_settings, fileCount).Should().BeFalse();
+
+            _plex.Requests.Should().HaveCount(polls).And.OnlyContain(r => r == "/activities");
+        }
+
+        [Test]
+        public void should_see_a_big_shows_refresh_end_after_the_first_12_polls()
+        {
+            _plex.Given("/activities", Enumerable.Repeat(PlexServerStub.Refreshing, 20).Append(PlexServerStub.NotRefreshing).ToArray());
+
+            Subject.WaitForRefresh(_settings, 480).Should().BeTrue();
+
+            _plex.Requests.Should().HaveCount(21);
+        }
     }
 }

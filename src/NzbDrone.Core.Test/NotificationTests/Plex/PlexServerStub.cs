@@ -17,6 +17,10 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         public const string File1 = "/tv/Series Title/Season 01/Series Title - S01E01.mkv";
         public const string File2 = "/tv/Series Title/Season 01/Series Title - S01E02.mkv";
         public const string ShowOrders = ":Library default|tmdbAiring:The Movie Database (Aired)|tvdbAiring:Deprecated - TheTVDB (Aired)|tvdbDvd:Deprecated - TheTVDB (DVD)";
+        public const string Refreshing = $$$"""{"MediaContainer": {"size": 2, "Activity": [{"uuid": "00000000-0000-0000-0000-000000000003", "type": "library.update.item.metadata", "cancellable": false, "userID": 1, "title": "Updating Metadata", "subtitle": "Series Title S01", "progress": 12}, {{{MusicAnalysis}}}]}}""";
+        public const string NotRefreshing = $$$"""{"MediaContainer": {"size": 1, "Activity": [{{{MusicAnalysis}}}]}}""";
+
+        private const string MusicAnalysis = """{"uuid": "00000000-0000-0000-0000-000000000002", "type": "media.generate.music.analysis", "cancellable": false, "userID": 1, "title": "Sonic Analysis", "subtitle": "Processing 2 albums", "progress": 100}""";
 
         private readonly Dictionary<string, Queue<string>> _responses = new();
         private readonly HashSet<string> _downHosts = new();

@@ -20,10 +20,6 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
     [TestFixture]
     public class PlexEpisodeOrderServiceFixture : CoreTest<PlexEpisodeOrderService>
     {
-        private const string MusicAnalysis = """{"uuid": "00000000-0000-0000-0000-000000000002", "type": "media.generate.music.analysis", "cancellable": false, "userID": 1, "title": "Sonic Analysis", "subtitle": "Processing 2 albums", "progress": 100}""";
-        private const string Refreshing = $$$"""{"MediaContainer": {"size": 2, "Activity": [{"uuid": "00000000-0000-0000-0000-000000000003", "type": "library.update.item.metadata", "cancellable": false, "userID": 1, "title": "Updating Metadata", "subtitle": "Series Title S01", "progress": 12}, {{{MusicAnalysis}}}]}}""";
-        private const string NotRefreshing = $$$"""{"MediaContainer": {"size": 1, "Activity": [{{{MusicAnalysis}}}]}}""";
-
         private PlexServerSettings _settings;
         private bool _onDownload;
         private PlexServerStub _plex;
@@ -273,7 +269,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         public void should_read_plexs_episodes_only_after_the_refresh_ends()
         {
             GivenLeavesPerRead(Shifted, Right);
-            _plex.Given("/activities", NotRefreshing, Refreshing, Refreshing, NotRefreshing);
+            _plex.Given("/activities", PlexServerStub.NotRefreshing, PlexServerStub.Refreshing, PlexServerStub.Refreshing, PlexServerStub.NotRefreshing);
 
             Execute();
 
@@ -326,7 +322,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         public void should_restore_the_order_when_plex_is_still_refreshing_after_the_try()
         {
             GivenLeavesPerRead(Shifted);
-            _plex.Given("/activities", Refreshing);
+            _plex.Given("/activities", PlexServerStub.Refreshing);
 
             Execute();
 

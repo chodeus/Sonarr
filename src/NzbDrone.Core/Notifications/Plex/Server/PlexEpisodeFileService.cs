@@ -14,12 +14,14 @@ namespace NzbDrone.Core.Notifications.Plex.Server
         List<PlexShow> FindShows(int tvdbId, string seriesPath, PlexServerSettings settings);
         List<Series> SeriesInSections(IEnumerable<Series> series, PlexServerSettings settings);
         Dictionary<string, List<PlexEpisode>> WaitForEpisodeFiles(PlexShow show, IReadOnlyCollection<string> paths, PlexServerSettings settings);
-        bool WaitForRefresh(PlexServerSettings settings);
+        bool WaitForRefresh(PlexServerSettings settings, int fileCount);
     }
 
     public class PlexEpisodeFileService : IPlexEpisodeFileService
     {
         private const int MaxPolls = 12;
+        private const int MaxRefreshPolls = 120;
+        private const int FilesPerRefreshPoll = 10;
         private const string TmdbGuidPrefix = "tmdb://";
 
         private readonly IPlexServerProxy _plexServerProxy;
@@ -123,9 +125,12 @@ namespace NzbDrone.Core.Notifications.Plex.Server
         }
 
         // Plex lists a show's refresh as library.update.item.metadata with no section, so any running one is waited out; false if one still runs at the last poll
-        public bool WaitForRefresh(PlexServerSettings settings)
+        // A show's refresh grows with its files: one poll per 10 files, from a minute up to ten
+        public bool WaitForRefresh(PlexServerSettings settings, int fileCount)
         {
-            for (var poll = 1; poll <= MaxPolls; poll++)
+            var polls = Math.Clamp(fileCount / FilesPerRefreshPoll, MaxPolls, MaxRefreshPolls);
+
+            for (var poll = 1; poll <= polls; poll++)
             {
                 Thread.Sleep(PollInterval);
 
