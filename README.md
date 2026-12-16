@@ -95,10 +95,11 @@
   - Each chart has a screen-reader label with its title and every value, where a screen reader used to say only "image".
   - Color impaired stripes run on across tile edges, where they used to break into a grid.
   - Bar chart grid lines use the theme's gray. The old color was invalid, so the canvas ignored it.
-- **Plex shows each file as the episode Sonarr has it as** — branch [`feat/plex-episode-order-tmdb-choice`](https://github.com/chodeus/Sonarr/tree/feat/plex-episode-order-tmdb-choice), the top of a stack built up from `feat/plex-episode-order-api` (then `-match`, `-lookup`, `-check`, `feat/plex-episode-order`, `-switch`, `-weekly`, `-tmdb`, `-tmdb-score`) and pinned alone, not submitted
+- **Plex shows each file as the episode Sonarr has it as** — branch [`feat/plex-episode-order-refresh-wait`](https://github.com/chodeus/Sonarr/tree/feat/plex-episode-order-refresh-wait), the top of a stack built up from `feat/plex-episode-order-api` (then `-match`, `-lookup`, `-check`, `feat/plex-episode-order`, `-switch`, `-weekly`, `-tmdb`, `-tmdb-score`, `-tmdb-choice`) and pinned alone, not submitted
   - New **Match Episode Order** option on the Plex Media Server connection, off by default, and an optional **TMDb Token** (Advanced).
   - After an import or rename, and once a week (System → Tasks → Match Plex Episode Orders), Sonarr checks that Plex shows each file as Sonarr's episode, and logs the counts.
   - When Plex shows files as other episodes, Sonarr first compares, without changing Plex, the orders Plex offers for the show: the TheTVDB order named like the series' Episode Order and, with a TMDb token, TMDB's aired order and episode groups. It tries the one that would match the most files, if more than match now (a tie goes to TMDB), keeps it only if more files really match, and otherwise restores the old order; the next check tries the next best.
+  - Never changes the order of a continuing or upcoming series. A try starts only once Plex runs no other metadata refresh, and waits for the show's refresh a minute per 120 files (one to ten minutes).
   - Warns when Plex has no show with the series' TVDB id, hasn't matched some files, or (weekly) holds none of the connection's series in a TV library folder: check Map Paths From/To.
 
 ## How the build works
