@@ -23,6 +23,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
         private PlexServerSettings _settings;
         private bool _onDownload;
         private PlexServerStub _plex;
+        private Series _series;
         private MemoryTarget _logs;
 
         [SetUp]
@@ -41,18 +42,17 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
 
             Mocker.GetMock<INotificationFactory>().Setup(s => s.Exists(5)).Returns(true);
             Mocker.GetMock<INotificationFactory>().Setup(s => s.Get(5)).Returns(() => new NotificationDefinition { Id = 5, OnDownload = _onDownload, Settings = _settings });
-            Mocker.GetMock<ISeriesService>().Setup(s => s.FindSeries(It.Is<IEnumerable<int>>(ids => ids.SequenceEqual(new[] { 1 })))).Returns(new List<Series>
+            _series = new Series
             {
-                new Series
-                {
-                    Id = 1,
-                    TvdbId = 12345,
-                    Title = "Series Title",
-                    Path = "/tv/Series Title",
-                    SeasonType = "official",
-                    SeasonTypes = new List<SeasonType> { new SeasonType { Name = "Aired Order", Type = "official" } }
-                }
-            });
+                Id = 1,
+                TvdbId = 12345,
+                Title = "Series Title",
+                Path = "/tv/Series Title",
+                Status = SeriesStatusType.Ended,
+                SeasonType = "official",
+                SeasonTypes = new List<SeasonType> { new SeasonType { Name = "Aired Order", Type = "official" } }
+            };
+            Mocker.GetMock<ISeriesService>().Setup(s => s.FindSeries(It.Is<IEnumerable<int>>(ids => ids.SequenceEqual(new[] { 1 })))).Returns(new List<Series> { _series });
             Mocker.GetMock<IEpisodeService>().Setup(s => s.GetEpisodeBySeries(1)).Returns(new List<Episode>
             {
                 new Episode { Id = 11, SeriesId = 1, SeasonNumber = 1, EpisodeNumber = 1, Title = "Pilot", AirDate = "2010-01-05", EpisodeFileId = 21 },
@@ -251,9 +251,11 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
             _plex.Requests.Should().BeEmpty();
         }
 
-        [Test]
-        public void should_change_to_the_tvdb_order_named_as_sonarrs_when_more_files_match()
+        [TestCase(SeriesStatusType.Ended)]
+        [TestCase(SeriesStatusType.Deleted)]
+        public void should_change_to_the_tvdb_order_named_as_sonarrs_when_more_files_match(SeriesStatusType status)
         {
+            _series.Status = status;
             GivenLeavesPerRead(Shifted, Right);
 
             Execute();
@@ -316,6 +318,23 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
 
             _plex.Puts.Should().HaveCount(4);
             ExceptionVerification.ExpectedWarns(2);
+        }
+
+        [TestCase(SeriesStatusType.Continuing, "continuing")]
+        [TestCase(SeriesStatusType.Upcoming, "upcoming")]
+        public void should_leave_plexs_order_of_a_continuing_or_upcoming_series(SeriesStatusType status, string shown)
+        {
+            _series.Status = status;
+            GivenLeavesPerRead(Shifted);
+
+            Execute();
+
+            _plex.Puts.Should().BeEmpty();
+            Logged(LogLevel.Info).Should().Equal(
+                $"Series Title is {shown} in Sonarr; Plex episode order not changed",
+                "Plex episode check for Series Title: 0 match, 1 shifted, 1 differ, 0 undecided, 0 unmatched in Plex, 0 not listed in Plex");
+            Logged(LogLevel.Warn).Should().ContainSingle().Which.Should().StartWith("Plex's episode order for Series Title differs from Sonarr's");
+            ExceptionVerification.ExpectedWarns(1);
         }
 
         [Test]

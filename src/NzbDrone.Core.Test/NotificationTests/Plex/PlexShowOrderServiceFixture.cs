@@ -46,6 +46,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
                 Id = 1,
                 TvdbId = 12345,
                 Title = "Series Title",
+                Status = SeriesStatusType.Ended,
                 SeasonType = "official",
                 SeasonTypes = new List<SeasonType>
                 {
@@ -350,7 +351,7 @@ namespace NzbDrone.Core.Test.NotificationTests.Plex
             _plex.GivenShowOrdering("", PlexServerStub.ShowOrders, 4, 2001);
             _plex.GivenSectionOrdering("tmdbAiring", 4);
 
-            Subject.FindOrderToTry(new Series { Id = 2, Title = "Other Series", SeasonType = _series.SeasonType, SeasonTypes = _series.SeasonTypes }, Show, Score(21, 22), _settings).Should().NotBeNull();
+            Subject.FindOrderToTry(new Series { Id = 2, Title = "Other Series", Status = SeriesStatusType.Ended, SeasonType = _series.SeasonType, SeasonTypes = _series.SeasonTypes }, Show, Score(21, 22), _settings).Should().NotBeNull();
             Subject.FindOrderToTry(_series, new PlexShow(4, 2001), Score(21, 22), _settings).Should().NotBeNull();
         }
 

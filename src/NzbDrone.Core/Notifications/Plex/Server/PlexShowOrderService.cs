@@ -38,9 +38,16 @@ namespace NzbDrone.Core.Notifications.Plex.Server
             _logger = logger;
         }
 
-        // The order that would match the most files, if more than match now, skipping those tried with these files; else, on Sonarr's order with the library default unscored, the library default; null when there's nothing to try
+        // The order that would match the most files, if more than match now, skipping those tried with these files; else, on Sonarr's order with the library default unscored, the library default
+        // Null when the series is continuing or upcoming in Sonarr, or there's nothing to try
         public PlexShowOrderTry FindOrderToTry(Series series, PlexShow show, PlexEpisodeScore score, PlexServerSettings settings)
         {
+            if (series.Status is SeriesStatusType.Continuing or SeriesStatusType.Upcoming)
+            {
+                _logger.Info("{0} is {1} in Sonarr; Plex episode order not changed", series.Title, series.Status.ToString().ToLowerInvariant());
+                return null;
+            }
+
             var preference = _plexServerProxy.GetItemPreferences(show.RatingKey, settings).FirstOrDefault(p => p.Id == ShowOrdering);
 
             if (preference == null)
