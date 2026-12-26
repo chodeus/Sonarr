@@ -13,6 +13,22 @@ fi
 
 set -euo pipefail
 
+# Prints one lookup's value. GitHub and hotio.dev answer an occasional 503, so a failed lookup runs again from the start.
+lookup() {
+    local key=${1} command=${2} value attempt
+    for attempt in 1 2 3; do
+        if value=$(eval "${command}"); then
+            printf '%s\n' "${value}"
+            return 0
+        fi
+        echo "Lookup of ${key} failed, try ${attempt} of 3." >&2
+        if (( attempt < 3 )); then
+            sleep 20
+        fi
+    done
+    return 1
+}
+
 if [[ ${1} == "update" ]]; then
     rm -f cache-page*.json
     cp meta.json meta.json.bak
@@ -23,7 +39,7 @@ if [[ ${1} == "update" ]]; then
         key="${line%%=*}"
         key="${key%__command}"
         command="${line#*=}"
-        value=$(eval "${command}")
+        value=$(lookup "${key}" "${command}")
         json=$(cat meta.json)
         jq --sort-keys --arg key "$key" --arg value "$value" '.[$key] = $value' <<< "${json}" > meta.json
         echo "Result: [${key}] [${value}]"
@@ -52,7 +68,7 @@ if [[ ${1} == "pin" ]]; then
     fi
     json=$(jq --sort-keys --arg branches "${pr_branches[*]}" --arg shas "${pr_shas[*]}" '.pr_branches = $branches | .pr_shas = $shas' < meta.json)
     printf '%s\n' "${json}" > meta.json
-    version=$(eval "$(jq -re '.version__command' < meta.json)")
+    version=$(lookup version "$(jq -re '.version__command' < meta.json)")
     json=$(jq --sort-keys --arg version "${version}" '.version = $version' < meta.json)
     printf '%s\n' "${json}" > meta.json
     echo "Pinned ${branch} at ${sha:0:9}: version ${version}"
@@ -148,7 +164,7 @@ if [[ ${1} == "packages" ]]; then
     upstream_tag=$(jq -re '.upstream_tag' < meta.json)
     upstream_tag_sha=$(jq -re '.upstream_tag_sha' < meta.json)
     upstream_sha=${upstream_tag_sha//${upstream_tag}-/}
-    upstream_names=$(curl -fsSL "https://raw.githubusercontent.com/${upstream_image}/${upstream_sha}/packages.txt" | cut -d= -f1)
+    upstream_names=$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/${upstream_image}/${upstream_sha}/packages.txt" | cut -d= -f1)
     packages_txt=$(cat packages.txt)
     rm -f packages.txt && touch packages.txt
     while read -r line; do

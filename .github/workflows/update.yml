@@ -16,6 +16,9 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-26.04
+    # notify words its alert by this; the runner sets outputs for a failed job too.
+    outputs:
+      failed-step: ${{ steps.lookup.outcome == 'failure' && 'lookup' || steps.merge.outcome == 'failure' && 'merge' || steps.commit.outcome == 'failure' && 'commit' || '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -29,11 +32,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Update meta.json
+        id: lookup
         run: ./build.sh update
 
       # Without this the build fails on the conflict while this job keeps committing
       # fresh shas every run, so the image silently stops tracking upstream.
       - name: Verify the PR branch still merges
+        id: merge
         run: ./build.sh source
 
       # Fails until the first image exists.
@@ -46,6 +51,7 @@ jobs:
 
       # A push with this token starts no workflow, so the build is dispatched explicitly.
       - name: Commit Changes
+        id: commit
         env:
           BRANCH:     ${{ github.ref_name }}
           GH_TOKEN:   ${{ github.token }}
@@ -77,8 +83,12 @@ jobs:
     with:
       event_type: workflow
       status: failure
-      title: "❌ Sonarr image updates stopped: ${{ github.ref_name }}"
-      description: "The scheduled update failed, so the image is no longer tracking upstream develop or the base image. Most likely one of meta.json's `pr_branches` stopped merging cleanly: the build log names it; rebase that branch onto develop."
+      title: "❌ Sonarr image update failed: ${{ github.ref_name }}"
+      description: >-
+        ${{ needs.update.outputs.failed-step == 'lookup' && 'Update meta.json failed: a version, branch or base image lookup failed three times, most often because GitHub or hotio.dev is briefly down. Nothing was changed, and the next scheduled run tries again. If that fails too, the log names the lookup.'
+        || needs.update.outputs.failed-step == 'merge' && 'Verify the PR branch still merges failed, and the image gets no updates until it passes. If the log names a branch, rebase it onto develop and pin it; if it names a migration, renumber it.'
+        || needs.update.outputs.failed-step == 'commit' && 'Commit Changes failed. If the log shows the push went through, start the build workflow by hand: the next update run sees nothing new and will not start it.'
+        || 'The update failed outside its main steps, such as at checkout. Check the log.' }}
       commit_sha: ${{ github.sha }}
     secrets:
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
