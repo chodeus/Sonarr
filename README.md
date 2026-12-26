@@ -98,7 +98,7 @@
 ## How the build works
 
 - Each change is its own branch off `develop` in [chodeus/Sonarr](https://github.com/chodeus/Sonarr), or off the branch it builds on, listed after it. A stack can instead be listed as its top branch alone, which carries the branches under it. A branch holds only its change, as upstream-style commits with no review rounds or fork-only files, so it can be cherry-picked or opened upstream as it is.
-- `meta.json` lists them in `pr_branches`, each at the commit in `pr_shas`. The `update` workflow, every 3 hours, follows upstream `develop` and the base image, and a change to either triggers a build. It never moves `pr_shas`, so a branch can be pushed for review without reaching the image.
+- `meta.json` lists them in `pr_branches`, each at the commit in `pr_shas`. The `update` workflow, every 6 hours, follows upstream `develop` and the base image, and a change to either triggers a build. It never moves `pr_shas`, so a branch can be pushed for review without reaching the image.
 - `build.sh source` merges the branches into `develop` in the listed order. If one no longer merges, the build fails and names it; rebase that branch onto `develop`.
 - `build.sh compile` follows upstream's own CI build. NuGet advisories are logged rather than fatal, because upstream suppresses them one at a time and a new one would otherwise stop every image update.
 - Once a branch's review is clean, `./build.sh pin <branch>` records its head in `pr_shas` (adding the branch if it's new) and the push builds the image. To drop a change, remove it from both `pr_branches` and `pr_shas`.
