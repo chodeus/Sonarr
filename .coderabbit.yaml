@@ -28,7 +28,7 @@ reviews:
     - path: "src/**/*.cs"
       instructions: |
         Fork of Sonarr. The image build merges each listed feature branch, at a pinned commit,
-        onto upstream develop every 3 hours, so changes must stay small and self-contained
+        onto upstream develop every 6 hours, so changes must stay small and self-contained
         against upstream: prefer
         new types over edits to upstream files, never reformat or reorder upstream code, and
         keep existing public constructors, interfaces and method signatures unless the change
@@ -113,7 +113,7 @@ reviews:
     - path: "meta.json"
       instructions: |
         Pins for the image. The update job rewrites sonarr_sha, upstream_digest and version
-        every 3 hours, so flag a hand edit to those that the PR does not explain. pr_branches
+        every 6 hours, so flag a hand edit to those that the PR does not explain. pr_branches
         and pr_shas must have the same number of entries in the same order, each pr_sha a full
         commit id on pr_repo. A changed __command value is run through eval by build.sh: review
         it as code.
@@ -128,7 +128,7 @@ reviews:
     - path: ".github/workflows/{build,update}.yml"
       instructions: |
         Image workflows on custom. build.yml runs on every push to any branch; update.yml runs
-        every 3 hours.
+        every 6 hours.
 
         - In build.yml only the publish job, gated on refs/heads/custom, may hold contents: write
           or packages: write. Branch builds stay read-only, so a Renovate update is tested
