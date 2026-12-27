@@ -1,6 +1,6 @@
 # Sonarr custom build
 
-`ghcr.io/chodeus/sonarr:custom` is Sonarr's `develop` branch (v5) with the changes below merged in, on the hotio base image.
+`ghcr.io/chodeus/sonarr:custom` is Sonarr's `develop` branch (v5) with the changes below merged in, on the [chodeus base image](https://github.com/chodeus/base).
 
 ## What it adds to Sonarr develop
 

@@ -13,7 +13,7 @@ fi
 
 set -euo pipefail
 
-# Prints one lookup's value. GitHub and hotio.dev answer an occasional 503, so a failed lookup runs again from the start.
+# Prints one lookup's value. GitHub answers an occasional 503, so a failed lookup runs again from the start.
 lookup() {
     local key=${1} command=${2} value attempt
     for attempt in 1 2 3; do
@@ -159,12 +159,10 @@ fi
 
 if [[ ${1} == "packages" ]]; then
     image=${2:?Usage: ./build.sh packages <image>}
+    # The base refreshes its own packages, so packages.txt lists only what this image adds. Read first: a failed read leaves the file as it was.
+    upstream=$(jq -re '"\(.upstream_image)@\(.upstream_digest)"' < meta.json)
+    upstream_names=$(docker run --quiet --rm --entrypoint="" "${upstream}" sh -c 'apk info --format json --fields name | jq -re ".[].name"')
     docker run --quiet --rm --entrypoint="" -v "${PWD}/":/repo -e PACKAGES="/repo/packages.txt" "${image}" sh -c 'if grep -q alpine < /etc/os-release; then apk upgrade --no-cache --available >/dev/null 2>&1 && apk info --format json --fields name,version 2>/dev/null | jq -re '\''.[] | [.name, .version] | join("=")'\'' | sort > ${PACKAGES}; else export DEBIAN_FRONTEND=noninteractive && apt-get update >/dev/null 2>&1 && apt-get upgrade -y >/dev/null 2>&1 && dpkg-query --showformat="\${Package}=\${Version}\n" --show 2>/dev/null | sort > ${PACKAGES}; fi'
-    upstream_image=$(jq -re '.upstream_image' < meta.json | sed 's/ghcr.io\///g')
-    upstream_tag=$(jq -re '.upstream_tag' < meta.json)
-    upstream_tag_sha=$(jq -re '.upstream_tag_sha' < meta.json)
-    upstream_sha=${upstream_tag_sha//${upstream_tag}-/}
-    upstream_names=$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/${upstream_image}/${upstream_sha}/packages.txt" | cut -d= -f1)
     packages_txt=$(cat packages.txt)
     rm -f packages.txt && touch packages.txt
     while read -r line; do
