@@ -113,6 +113,9 @@
 - **An import finishes when its download folder can't be deleted** — branch [`fix/import-folder-delete`](https://github.com/chodeus/Sonarr/tree/fix/import-folder-delete), not submitted
   - When the download folder couldn't be deleted after an import (no permission), the error ended the import. The file was in place, but the download wasn't marked as imported.
   - The import now finishes, and a warning in the log names the folder that stayed behind. This holds for automatic and manual imports.
+- **A disk scan finishes when an empty folder can't be deleted** — branch [`fix/scan-ends-when-folder-delete-fails`](https://github.com/chodeus/Sonarr/tree/fix/scan-ends-when-folder-delete-fails), not submitted
+  - With "Delete empty folders" on, a scan that couldn't delete an empty series folder (no permission) ended there with an error, so the steps that wait for the end of a scan never ran for that series.
+  - The scan now finishes, and a warning in the log names the folder.
 
 ## How the build works
 
