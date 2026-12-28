@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -480,6 +481,32 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
 
             Mocker.GetMock<IEventAggregator>()
                 .Verify(v => v.PublishEvent(It.Is<SeriesScannedEvent>(c => c.Series != null && c.PossibleExtraFiles.Count == 0)), Times.Once());
+        }
+
+        [Test]
+        public void should_finish_the_scan_when_the_empty_series_folder_cannot_be_deleted()
+        {
+            GivenSeriesFolder();
+            GivenFiles(new List<string>());
+
+            Mocker.GetMock<IConfigService>()
+                  .Setup(s => s.DeleteEmptyFolders)
+                  .Returns(true);
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FolderEmpty(_series.Path))
+                  .Returns(true);
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.DeleteFolder(_series.Path, true))
+                  .Throws(new UnauthorizedAccessException("Access to the path is denied."));
+
+            Subject.Scan(_series);
+
+            Mocker.GetMock<IEventAggregator>()
+                  .Verify(v => v.PublishEvent(It.Is<SeriesScannedEvent>(c => c.Series == _series)), Times.Once());
+
+            ExceptionVerification.ExpectedWarns(1);
         }
     }
 }
