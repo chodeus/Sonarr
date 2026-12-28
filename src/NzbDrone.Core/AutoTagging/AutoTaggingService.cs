@@ -89,6 +89,7 @@ namespace NzbDrone.Core.AutoTagging
         {
             var autoTags = All();
             var changes = new AutoTaggingChanges();
+            var matchingTags = new HashSet<int>();
 
             if (autoTags.Empty())
             {
@@ -113,6 +114,8 @@ namespace NzbDrone.Core.AutoTagging
 
                 if (allMatch)
                 {
+                    matchingTags.UnionWith(tags);
+
                     foreach (var tag in tags)
                     {
                         if (!series.Tags.Contains(tag))
@@ -132,6 +135,9 @@ namespace NzbDrone.Core.AutoTagging
                     }
                 }
             }
+
+            // Two rules can give the same tag; one that matches keeps it
+            changes.TagsToRemove.ExceptWith(matchingTags);
 
             return changes;
         }
