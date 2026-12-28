@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using FizzWare.NBuilder;
 using Moq;
 using NUnit.Framework;
@@ -127,6 +128,56 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
                                                                            new List<DownloadDecision> { _temporarilyRejected })));
 
             VerifyDelete();
+        }
+
+        [Test]
+        public void should_not_remove_if_the_download_client_already_has_it()
+        {
+            GivenHeldRelease(_release.Title, _release.Indexer, _release.PublishDate);
+
+            GivenSyncRejected(DownloadRejectionReason.AlreadyInDownloadClient);
+
+            VerifyNoDelete();
+        }
+
+        [Test]
+        public void should_not_remove_if_the_download_client_already_has_it_during_the_delay()
+        {
+            GivenHeldRelease(_release.Title, _release.Indexer, _release.PublishDate);
+
+            GivenSyncRejected(DownloadRejectionReason.MinimumAgeDelay, DownloadRejectionReason.AlreadyInDownloadClient);
+
+            VerifyNoDelete();
+        }
+
+        [Test]
+        public void should_remove_if_the_download_client_already_has_it_and_it_is_not_wanted()
+        {
+            GivenHeldRelease(_release.Title, _release.Indexer, _release.PublishDate);
+
+            GivenSyncRejected(DownloadRejectionReason.AlreadyInDownloadClient, DownloadRejectionReason.QualityNotWanted);
+
+            VerifyDelete();
+        }
+
+        [Test]
+        public void should_remove_if_the_indexer_no_longer_has_it()
+        {
+            GivenHeldRelease(_release.Title, _release.Indexer, _release.PublishDate);
+
+            GivenSyncRejected();
+
+            VerifyDelete();
+        }
+
+        private void GivenSyncRejected(params DownloadRejectionReason[] reasons)
+        {
+            var decision = new DownloadDecision(_remoteEpisode, reasons.Select(r => new DownloadRejection(r, r.ToString(), r == DownloadRejectionReason.MinimumAgeDelay ? RejectionType.Temporary : RejectionType.Permanent)).ToArray());
+
+            InitializeReleases();
+            Subject.Handle(new RssSyncCompleteEvent(new ProcessedDecisions(new List<DownloadDecision>(),
+                                                                           new List<DownloadDecision>(),
+                                                                           new List<DownloadDecision> { decision })));
         }
 
         [Test]

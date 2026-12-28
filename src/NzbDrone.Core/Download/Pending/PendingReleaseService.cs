@@ -587,6 +587,14 @@ namespace NzbDrone.Core.Download.Pending
             }
         }
 
+        // Stays pending, to be grabbed once the torrent leaves the download client
+        private static bool IsOnlyHeldByClient(DownloadDecision decision)
+        {
+            var permanent = decision.Rejections.Where(r => r.Type == RejectionType.Permanent).ToList();
+
+            return permanent.Any() && permanent.All(r => r.Reason == DownloadRejectionReason.AlreadyInDownloadClient);
+        }
+
         private void RemoveRejected(List<DownloadDecision> rejected)
         {
             _logger.Debug("Removing failed releases from pending");
@@ -667,7 +675,7 @@ namespace NzbDrone.Core.Download.Pending
 
         public void Handle(RssSyncCompleteEvent message)
         {
-            RemoveRejected(message.ProcessedDecisions.Rejected);
+            RemoveRejected(message.ProcessedDecisions.Rejected.Where(d => !IsOnlyHeldByClient(d)).ToList());
             UpdatePendingReleases();
         }
 
