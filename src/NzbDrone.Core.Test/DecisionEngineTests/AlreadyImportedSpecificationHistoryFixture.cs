@@ -39,6 +39,8 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
         // HistoryService writes the key as "FileId"; the database hands it back camel-cased
         private void GivenImportedFile(int fileId, string downloadId = "DOWNLOAD1", string title = ImportedTitle)
         {
+            GivenOlderHistory();
+
             var localEpisode = new LocalEpisode
             {
                 Series = new Series { Id = 1, Path = "/tv/Series Title" },
@@ -61,8 +63,17 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             Mocker.Resolve<HistoryService>().Handle(new EpisodeImportedEvent(localEpisode, episodeFile, new List<DeletedEpisodeFile>(), true, downloadItem));
         }
 
+        private void GivenOlderHistory()
+        {
+            var history = Db.All<EpisodeHistory>();
+            history.ForEach(h => h.Date = h.Date.AddHours(-1));
+            Mocker.Resolve<HistoryRepository>().UpdateMany(history);
+        }
+
         private void GivenDeletedFile(DeleteMediaFileReason reason)
         {
+            GivenOlderHistory();
+
             var episodeFile = new EpisodeFile
             {
                 SeriesId = 1,
@@ -106,6 +117,14 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             GivenImportedFile(5);
 
             Subject.IsSatisfiedBy(GivenRelease("series.title.s01e01.1080p.web.h264-group"), new()).Accepted.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_reject_the_release_when_only_a_file_extension_was_added_to_its_name()
+        {
+            GivenImportedFile(5);
+
+            Subject.IsSatisfiedBy(GivenRelease(ImportedTitle + ".webm"), new()).Accepted.Should().BeFalse();
         }
 
         [Test]
