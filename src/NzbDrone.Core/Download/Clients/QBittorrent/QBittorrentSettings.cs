@@ -89,6 +89,9 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
         [FieldDefinition(16, Label = "DownloadClientQbittorrentSettingsSeedTimeType", Type = FieldType.Select, SelectOptions = typeof(QBittorrentSeedTimeType), HelpText = "DownloadClientQbittorrentSettingsSeedTimeTypeHelpText")]
         public int SeedTimeType { get; set; }
 
+        [FieldDefinition(17, Label = "DownloadClientQbittorrentSettingsRenameToReleaseTitle", Type = FieldType.Checkbox, HelpText = "DownloadClientQbittorrentSettingsRenameToReleaseTitleHelpText")]
+        public bool RenameToReleaseTitle { get; set; }
+
         public override NzbDroneValidationResult Validate()
         {
             return new NzbDroneValidationResult(Validator.Validate(this));

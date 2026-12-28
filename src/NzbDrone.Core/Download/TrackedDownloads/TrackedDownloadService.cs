@@ -107,8 +107,16 @@ namespace NzbDrone.Core.Download.TrackedDownloads
             {
                 LogItemChange(existingItem, existingItem.DownloadItem, downloadItem);
 
+                var isRenamed = existingItem.DownloadItem.Title != downloadItem.Title;
+
                 existingItem.DownloadItem = downloadItem;
                 existingItem.IsTrackable = true;
+
+                // The queue and manual import score a blocked download by this mapping
+                if (isRenamed && existingItem.State == TrackedDownloadState.ImportBlocked)
+                {
+                    UpdateCachedItem(existingItem);
+                }
 
                 return existingItem;
             }
