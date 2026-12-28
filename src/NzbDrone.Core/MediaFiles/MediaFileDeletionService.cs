@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using NLog;
 using NzbDrone.Common.Disk;
@@ -182,34 +184,41 @@ namespace NzbDrone.Core.MediaFiles
 
                 foreach (var series in message.Series)
                 {
-                    foreach (var s in allSeries)
+                    try
                     {
-                        if (s.Key == series.Id)
+                        if (!IsUsedByAnotherSeries(series, allSeries) && _diskProvider.FolderExists(series.Path))
                         {
-                            continue;
-                        }
-
-                        if (series.Path.IsParentPath(s.Value))
-                        {
-                            _logger.Error("Series path: '{0}' is a parent of another series, not deleting files.", series.Path);
-                            return;
-                        }
-
-                        if (series.Path.PathEquals(s.Value))
-                        {
-                            _logger.Error("Series path: '{0}' is the same as another series, not deleting files.", series.Path);
-                            return;
+                            _recycleBinProvider.DeleteFolder(series.Path);
                         }
                     }
-
-                    if (_diskProvider.FolderExists(series.Path))
+                    catch (Exception e)
                     {
-                        _recycleBinProvider.DeleteFolder(series.Path);
+                        _logger.Error(e, "Unable to delete series folder: '{0}'", series.Path);
                     }
 
                     _eventAggregator.PublishEvent(new DeleteCompletedEvent());
                 }
             }
+        }
+
+        private bool IsUsedByAnotherSeries(Series series, Dictionary<int, string> allSeries)
+        {
+            foreach (var other in allSeries.Where(m => m.Key != series.Id))
+            {
+                if (series.Path.IsParentPath(other.Value))
+                {
+                    _logger.Error("Series path: '{0}' is a parent of another series, not deleting files.", series.Path);
+                    return true;
+                }
+
+                if (series.Path.PathEquals(other.Value))
+                {
+                    _logger.Error("Series path: '{0}' is the same as another series, not deleting files.", series.Path);
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         [EventHandleOrder(EventHandleOrder.Last)]
