@@ -180,7 +180,8 @@ namespace NzbDrone.Core.Download.TrackedDownloads
             {
                 RemoteEpisode = trackedDownload.RemoteEpisode,
                 Indexer = trackedDownload.Indexer,
-                Added = trackedDownload.Added
+                Added = trackedDownload.Added,
+                GrabbedEvent = trackedDownload.GrabbedEvent
             };
 
             try
@@ -215,6 +216,7 @@ namespace NzbDrone.Core.Download.TrackedDownloads
 
                     mapping.Indexer = grabbedEvent?.Data?.GetValueOrDefault("indexer");
                     mapping.Added = grabbedEvent?.Date;
+                    mapping.GrabbedEvent = grabbedEvent;
 
                     if (parsedEpisodeInfo == null ||
                         mapping.RemoteEpisode?.Series == null ||
@@ -481,6 +483,7 @@ namespace NzbDrone.Core.Download.TrackedDownloads
             public RemoteEpisode RemoteEpisode { get; set; }
             public string Indexer { get; set; }
             public DateTime? Added { get; set; }
+            public EpisodeHistory GrabbedEvent { get; set; }
             public string Failure { get; set; }
 
             public void ApplyTo(TrackedDownload trackedDownload)
@@ -488,6 +491,7 @@ namespace NzbDrone.Core.Download.TrackedDownloads
                 trackedDownload.RemoteEpisode = RemoteEpisode;
                 trackedDownload.Indexer = Indexer;
                 trackedDownload.Added = Added;
+                trackedDownload.GrabbedEvent = GrabbedEvent;
             }
         }
     }
