@@ -70,7 +70,17 @@ namespace NzbDrone.Core.Download
                 }
                 catch (Exception e)
                 {
-                    _logger.Debug(e, "Failed to process download: {0}", trackedDownload.DownloadItem.Title);
+                    var warning = $"Import failed and will be tried again: {e.Message}";
+                    var alreadyLogged = trackedDownload.StatusMessages.Any(m => m.Messages.Contains(warning));
+
+                    _logger.Log(alreadyLogged ? LogLevel.Debug : LogLevel.Error, e, "Failed to process download: {0}", trackedDownload.DownloadItem.Title);
+
+                    // Only pending downloads are imported again
+                    if (trackedDownload.State is TrackedDownloadState.Importing or TrackedDownloadState.ImportPending)
+                    {
+                        trackedDownload.State = TrackedDownloadState.ImportPending;
+                        trackedDownload.Warn("{0}", warning);
+                    }
                 }
             }
 
