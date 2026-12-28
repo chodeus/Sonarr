@@ -98,6 +98,11 @@
   - When Plex shows files as other episodes, Sonarr first compares, without changing Plex, the orders Plex offers for the show: the TheTVDB order named like the series' Episode Order and, with a TMDb token, TMDB's aired order and episode groups. It tries the one that would match the most files, if more than match now (a tie goes to TMDB), keeps it only if more files really match, and otherwise restores the old order; the next check tries the next best.
   - Never changes the order of a continuing or upcoming series. A try starts only once Plex runs no other metadata refresh, and waits for the show's refresh a minute per 120 files (one to ten minutes).
   - Warns when Plex has no show with the series' TVDB id, hasn't matched some files, or (weekly) holds none of the connection's series in a TV library folder: check Map Paths From/To.
+- **Hearing impaired subtitles keep their language** — branch [`fix/hearing-impaired-subtitles`](https://github.com/chodeus/Sonarr/tree/fix/hearing-impaired-subtitles), not submitted
+  - A subtitle named `Episode.en.hi.srt` (English, hearing impaired) was read as Hindi and renamed to `.hi.srt`. It is now read as English, and a rename keeps `.en.hi`.
+  - `hi` counts as hearing impaired only straight after a language code with the same separator. `Episode.hi.srt` is still Hindi, and so is `hi` straight after the video's own name, also when the subtitle shortens that name.
+  - A tag such as `cc` or `forced` is left out only when the video's own name holds it as a word. It used to be left out for any matching letters, so *Accused* lost `cc`.
+  - Files already renamed to `.hi.srt` keep that name.
 
 ## How the build works
 
