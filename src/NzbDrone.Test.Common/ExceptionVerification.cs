@@ -99,6 +99,14 @@ namespace NzbDrone.Test.Common
             Expected(LogLevel.Warn, count);
         }
 
+        public static void AssertWarnContains(string text)
+        {
+            lock (_logs)
+            {
+                Assert.That(_logs.Where(l => l.Level == LogLevel.Warn).Select(l => l.FormattedMessage), Has.Some.Contains(text));
+            }
+        }
+
         public static void IgnoreWarns()
         {
             Ignore(LogLevel.Warn);

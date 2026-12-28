@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using FizzWare.NBuilder;
@@ -72,6 +73,7 @@ namespace NzbDrone.Core.Test.MediaFiles.EpisodeImport.Manual
             {
                 DownloadId = downloadId,
                 Title = downloadId,
+                CanMoveFiles = true,
                 OutputPath = new OsPath(@"C:\Test\Downloads\".AsOsAgnostic() + downloadId)
             };
 
@@ -118,6 +120,35 @@ namespace NzbDrone.Core.Test.MediaFiles.EpisodeImport.Manual
             _completedEvents.Should().HaveCount(2);
             _completedEvents.Single(e => e.TrackedDownload.DownloadItem.DownloadId == "download1").Series.Id.Should().Be(1);
             _completedEvents.Single(e => e.TrackedDownload.DownloadItem.DownloadId == "download2").Series.Id.Should().Be(2);
+        }
+
+        [Test]
+        public void should_complete_every_download_when_a_download_folder_cannot_be_deleted()
+        {
+            GivenTrackedDownload("download1");
+            GivenTrackedDownload("download2");
+            Mocker.SetConstant<IDownloadedEpisodesImportService>(Mocker.Resolve<DownloadedEpisodesImportService>());
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.FolderExists(It.IsAny<string>()))
+                  .Returns(true);
+
+            Mocker.GetMock<IDiskProvider>()
+                  .Setup(s => s.DeleteFolder(It.IsAny<string>(), true))
+                  .Throws(new UnauthorizedAccessException("Access to the path is denied."));
+
+            Subject.Execute(new ManualImportCommand
+            {
+                Files = new List<ManualImportFile>
+                {
+                    GivenFile(1, "download1"),
+                    GivenFile(2, "download2")
+                },
+                ImportMode = ImportMode.Auto
+            });
+
+            _completedEvents.Select(e => e.TrackedDownload.DownloadItem.DownloadId).Should().Equal("download1", "download2");
+            ExceptionVerification.ExpectedWarns(2);
         }
     }
 }

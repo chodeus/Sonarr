@@ -622,14 +622,9 @@ namespace NzbDrone.Core.MediaFiles.EpisodeImport.Manual
                 var importedSeries = groupedTrackedDownload.First().ImportResult.ImportDecision.LocalEpisode.Series;
                 var outputPath = trackedDownload.ImportItem.OutputPath.FullPath;
 
-                if (_diskProvider.FolderExists(outputPath))
+                if (_diskProvider.FolderExists(outputPath) && trackedDownload.DownloadItem.CanMoveFiles)
                 {
-                    if (_downloadedEpisodesImportService.ShouldDeleteFolder(
-                            new DirectoryInfo(outputPath), importedSeries) &&
-                        trackedDownload.DownloadItem.CanMoveFiles)
-                    {
-                        _diskProvider.DeleteFolder(outputPath, true);
-                    }
+                    _downloadedEpisodesImportService.DeleteImportedFolder(new DirectoryInfo(outputPath), importedSeries);
                 }
 
                 var importedResults = groupedTrackedDownload.Select(c => c.ImportResult)
