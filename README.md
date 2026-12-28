@@ -110,6 +110,9 @@
 - **Deleting several series deletes all their files** — branch [`fix/delete-several-series`](https://github.com/chodeus/Sonarr/tree/fix/delete-several-series), not submitted
   - Deleting several series with their files stopped at the first folder that couldn't be deleted. The series after it left the library, but their files stayed on disk.
   - Each folder is now handled on its own. One that holds another series, or that can't be deleted, is logged and skipped.
+- **An import finishes when its download folder can't be deleted** — branch [`fix/import-folder-delete`](https://github.com/chodeus/Sonarr/tree/fix/import-folder-delete), not submitted
+  - When the download folder couldn't be deleted after an import (no permission), the error ended the import. The file was in place, but the download wasn't marked as imported.
+  - The import now finishes, and a warning in the log names the folder that stayed behind. This holds for automatic and manual imports.
 
 ## How the build works
 
