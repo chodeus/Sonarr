@@ -93,6 +93,7 @@
   - A failed remove of a single row shows an error icon beside its remove button, with the message in its tooltip, as a failed grab of a row already did.
   - The queue reloads after every queue action, failed or not, so the items a failed bulk action still acted on show their new state.
   - Grab Selected sends only the selected pending releases, and is enabled for one waiting for its download client as well as a delayed one.
+  - A row still being grabbed or removed is left out of Grab Selected and Remove Selected, so it isn't sent or removed twice; its own buttons are off while a bulk action runs on it.
 - **Plex shows each file as the episode Sonarr has it as** — branch [`feat/plex-episode-order-refresh-wait`](https://github.com/chodeus/Sonarr/tree/feat/plex-episode-order-refresh-wait), the top of a stack built up from `feat/plex-episode-order-api` (then `-match`, `-lookup`, `-check`, `feat/plex-episode-order`, `-switch`, `-weekly`, `-tmdb`, `-tmdb-score`, `-tmdb-choice`) and pinned alone, not submitted
   - New **Match Episode Order** option on the Plex Media Server connection, off by default, and an optional **TMDb Token** (Advanced).
   - After an import or rename, and once a week (System → Tasks → Match Plex Episode Orders), Sonarr checks that Plex shows each file as Sonarr's episode, and logs the counts.
