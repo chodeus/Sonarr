@@ -136,6 +136,16 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             Subject.IsSatisfiedBy(GivenRelease(ImportedTitle), new()).Accepted.Should().BeFalse();
         }
 
+        [Test]
+        public void should_reject_the_release_when_a_rescan_re_created_the_record_of_a_later_import()
+        {
+            GivenImportedFile(3);
+            GivenDeletedFile(DeleteMediaFileReason.Manual);
+            GivenImportedFile(4);
+
+            Subject.IsSatisfiedBy(GivenRelease(ImportedTitle), new()).Accepted.Should().BeFalse();
+        }
+
         [TestCase(DeleteMediaFileReason.MissingFromDisk, Description = "Renamed or converted outside the app, then found by a rescan")]
         [TestCase(DeleteMediaFileReason.ManualOverride, Description = "Read again in place")]
         public void should_reject_the_release_when_its_file_only_got_a_new_record(DeleteMediaFileReason reason)

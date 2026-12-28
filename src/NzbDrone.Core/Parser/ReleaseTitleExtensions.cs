@@ -2,13 +2,14 @@ using System;
 using System.Text;
 using System.Text.RegularExpressions;
 using NzbDrone.Common.Extensions;
+using NzbDrone.Core.MediaFiles;
 
 namespace NzbDrone.Core.Parser
 {
     public static class ReleaseTitleExtensions
     {
-        // Not FileExtensions: its .dv, .avc, .ts and .xvid are release tags too
-        private static readonly Regex FileExtensionRegex = new(@"\.(?:mkv|mk3d|mp4|m4v|avi|wmv|mpe?g|m2ts|iso|nzb)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        // Known file extensions that are release tags too
+        private static readonly Regex TagExtensionRegex = new(@"\.(?:avc|divx|dv|ts|xvid)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
         private static readonly Regex SeparatorRegex = new(@"[^\p{L}\p{N}]+", RegexOptions.Compiled);
 
         public static bool IsSameReleaseTitle(this string title, string otherTitle)
@@ -26,9 +27,9 @@ namespace NzbDrone.Core.Parser
                 return null;
             }
 
-            var withoutExtension = FileExtensionRegex.Replace(title, string.Empty).Replace("+", "plus");
+            var withoutExtension = TagExtensionRegex.IsMatch(title) ? title : FileExtensions.RemoveFileExtension(title);
 
-            return SeparatorRegex.Replace(ComposeCharacters(withoutExtension), string.Empty).ToLowerInvariant();
+            return SeparatorRegex.Replace(ComposeCharacters(withoutExtension.Replace("+", "plus")), string.Empty).ToLowerInvariant();
         }
 
         // Normalize throws on invalid UTF-16 (a lone surrogate from a malformed feed); skip composing, the separator pass drops it
