@@ -1,11 +1,10 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using NLog;
 using NzbDrone.Common.Cache;
+using NzbDrone.Common.Extensions;
 using NzbDrone.Core.CustomFormats;
-using NzbDrone.Core.History;
-using NzbDrone.Core.Indexers;
+using NzbDrone.Core.Download.Aggregation;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Parser;
 using NzbDrone.Core.Parser.Model;
@@ -19,39 +18,47 @@ namespace NzbDrone.Core.Download.TrackedDownloads
 
         private readonly IProvideDownloadClient _downloadClientProvider;
         private readonly ICustomFormatCalculationService _formatCalculator;
-        private readonly IHistoryService _historyService;
+        private readonly IParsingService _parsingService;
+        private readonly IRemoteEpisodeAggregationService _aggregationService;
         private readonly ICached<bool> _renameAttempts;
         private readonly Logger _logger;
 
         public GrabbedTitleRenameService(IProvideDownloadClient downloadClientProvider,
                                          ICustomFormatCalculationService formatCalculator,
-                                         IHistoryService historyService,
+                                         IParsingService parsingService,
+                                         IRemoteEpisodeAggregationService aggregationService,
                                          ICacheManager cacheManager,
                                          Logger logger)
         {
             _downloadClientProvider = downloadClientProvider;
             _formatCalculator = formatCalculator;
-            _historyService = historyService;
+            _parsingService = parsingService;
+            _aggregationService = aggregationService;
             _renameAttempts = cacheManager.GetCache<bool>(GetType());
             _logger = logger;
         }
 
         public void HandleAsync(TrackedDownloadRefreshedEvent message)
         {
-            foreach (var trackedDownload in message.TrackedDownloads)
+            var clients = _downloadClientProvider.GetDownloadClients().ToDictionary(c => c.Definition.Id);
+
+            // The last refresh marked the downloads of a client it couldn't reach untrackable, which spares that client a request here
+            foreach (var trackedDownload in message.TrackedDownloads.Where(IsWaitingForImport))
             {
                 var downloadItem = trackedDownload.DownloadItem;
 
                 try
                 {
-                    if (!ShouldRename(trackedDownload))
+                    if (!clients.TryGetValue(trackedDownload.DownloadClient, out var client) ||
+                        !client.CanRenameItem ||
+                        !ShouldRename(trackedDownload))
                     {
                         continue;
                     }
 
                     // Republished events still carry the old name until the next refresh, so one attempt covers them
                     _renameAttempts.Set(AttemptKey(trackedDownload), true, RenameRetryDelay);
-                    _downloadClientProvider.Get(trackedDownload.DownloadClient).RenameItem(downloadItem, trackedDownload.GrabbedEvent.SourceTitle);
+                    client.RenameItem(downloadItem, trackedDownload.GrabbedEvent.SourceTitle);
                 }
                 catch (Exception e)
                 {
@@ -60,88 +67,101 @@ namespace NzbDrone.Core.Download.TrackedDownloads
             }
         }
 
+        private static bool IsWaitingForImport(TrackedDownload trackedDownload)
+        {
+            return trackedDownload.IsTrackable &&
+                   trackedDownload.State is TrackedDownloadState.Downloading or TrackedDownloadState.ImportBlocked;
+        }
+
         private bool ShouldRename(TrackedDownload trackedDownload)
         {
-            if (!trackedDownload.IsTrackable ||
-                trackedDownload.Protocol != DownloadProtocol.Torrent ||
-                trackedDownload.State is not (TrackedDownloadState.Downloading or TrackedDownloadState.ImportBlocked))
+            var downloadItem = trackedDownload.DownloadItem;
+            var grabbedTitle = trackedDownload.GrabbedEvent?.SourceTitle;
+
+            if (grabbedTitle == null || trackedDownload.RemoteEpisode?.Series == null)
             {
                 return false;
             }
 
-            // Before the history and custom format work below, which would otherwise run for every torrent
-            if (_downloadClientProvider.Get(trackedDownload.DownloadClient)?.CanRenameItem != true)
-            {
-                return false;
-            }
-
-            var grabbedEvent = trackedDownload.GrabbedEvent;
-            var remoteEpisode = trackedDownload.RemoteEpisode;
-
-            if (grabbedEvent == null || remoteEpisode?.Series == null || remoteEpisode.ParsedEpisodeInfo == null || remoteEpisode.CustomFormats == null)
-            {
-                return false;
-            }
-
-            // Import finds the series by the client name; an ID-matched grab title wouldn't parse to it and would block the import
-            if (grabbedEvent.Data.GetValueOrDefault(EpisodeHistory.SERIES_MATCH_TYPE) == nameof(SeriesMatchType.Id))
-            {
-                return false;
-            }
-
-            // Scores can still differ once renamed (client vs indexer size), so matching names must end it
-            if (trackedDownload.DownloadItem.Title.IsSameReleaseTitle(grabbedEvent.SourceTitle) ||
+            // A magnet is named by its hash until its metadata arrives; a rename would hide its real name
+            if (downloadItem.Title.EqualsIgnoreCase(downloadItem.DownloadId) ||
+                downloadItem.Title.IsSameReleaseTitle(grabbedTitle) ||
                 _renameAttempts.Find(AttemptKey(trackedDownload)))
             {
                 return false;
             }
 
-            if (!IsGrabbedTitleBetter(grabbedEvent, remoteEpisode) &&
-                !IsOnlyGrabbedTitleReadable(trackedDownload.DownloadItem.Title, grabbedEvent.SourceTitle))
+            var grabbedEpisodeInfo = Parser.Parser.ParseTitle(grabbedTitle);
+
+            if (grabbedEpisodeInfo == null)
             {
                 return false;
             }
 
-            if (!IsGrabbedForSameEpisodes(trackedDownload))
+            // Not RemoteEpisode's: that one is mapped from the grabbed title when the client name leads to no series
+            var clientEpisodeInfo = Parser.Parser.ParseTitle(downloadItem.Title);
+
+            if (clientEpisodeInfo != null && !IsBetter(grabbedEpisodeInfo, clientEpisodeInfo, trackedDownload))
             {
-                _logger.Debug("Not renaming {0}, its grabbed release title is for other episodes", trackedDownload.DownloadItem.Title);
+                return false;
+            }
+
+            if (!IsForSameEpisodes(grabbedEpisodeInfo, trackedDownload.RemoteEpisode))
+            {
+                _logger.Debug("Not renaming {0}, its grabbed release title alone doesn't lead to the same episodes of {1}", downloadItem.Title, trackedDownload.RemoteEpisode.Series);
                 return false;
             }
 
             return true;
         }
 
-        private bool IsGrabbedTitleBetter(EpisodeHistory grabbedEvent, RemoteEpisode remoteEpisode)
+        private bool IsBetter(ParsedEpisodeInfo grabbedEpisodeInfo, ParsedEpisodeInfo clientEpisodeInfo, TrackedDownload trackedDownload)
         {
-            var qualityProfile = remoteEpisode.Series.QualityProfile.Value;
-            var qualityComparison = new QualityModelComparer(qualityProfile).Compare(grabbedEvent.Quality, remoteEpisode.ParsedEpisodeInfo.Quality);
+            var qualityProfile = trackedDownload.RemoteEpisode.Series.QualityProfile.Value;
+            var qualityComparison = new QualityModelComparer(qualityProfile).Compare(grabbedEpisodeInfo.Quality, clientEpisodeInfo.Quality);
 
             if (qualityComparison != 0)
             {
                 return qualityComparison > 0;
             }
 
-            var grabbedScore = qualityProfile.CalculateCustomFormatScore(_formatCalculator.ParseCustomFormat(grabbedEvent, remoteEpisode.Series));
-
-            return grabbedScore > qualityProfile.CalculateCustomFormatScore(remoteEpisode.CustomFormats);
+            return Score(grabbedEpisodeInfo, trackedDownload) > Score(clientEpisodeInfo, trackedDownload);
         }
 
-        // Import never reads the grabbed title, so an unparseable client name can leave it nothing to read;
-        // the remap then fell back to the grabbed title, which can't score better than itself
-        private static bool IsOnlyGrabbedTitleReadable(string clientTitle, string grabbedTitle)
+        // Only the names may decide, so both get the client's size and the same release; mirrors TrackedDownloadService's mapping
+        private int Score(ParsedEpisodeInfo episodeInfo, TrackedDownload trackedDownload)
         {
-            return Parser.Parser.ParseTitle(clientTitle) == null && Parser.Parser.ParseTitle(grabbedTitle) != null;
+            var release = trackedDownload.RemoteEpisode.Release;
+            var remoteEpisode = new RemoteEpisode
+            {
+                ParsedEpisodeInfo = episodeInfo,
+                Series = trackedDownload.RemoteEpisode.Series,
+                Episodes = trackedDownload.RemoteEpisode.Episodes,
+                Languages = episodeInfo.Languages,
+                Release = new ReleaseInfo
+                {
+                    Title = episodeInfo.ReleaseTitle,
+                    Indexer = release?.Indexer,
+                    IndexerId = release?.IndexerId ?? 0,
+                    IndexerFlags = release?.IndexerFlags ?? 0
+                }
+            };
+
+            _aggregationService.Augment(remoteEpisode);
+
+            var formats = _formatCalculator.ParseCustomFormat(remoteEpisode, trackedDownload.DownloadItem.TotalSize);
+
+            return remoteEpisode.Series.QualityProfile.Value.CalculateCustomFormatScore(formats);
         }
 
-        // The next refresh maps the download by its new name, so a rename must not move it to other episodes
-        private bool IsGrabbedForSameEpisodes(TrackedDownload trackedDownload)
+        // Tracking and import find the series by the client name, so a rename must not lead them to other episodes or to none
+        private bool IsForSameEpisodes(ParsedEpisodeInfo grabbedEpisodeInfo, RemoteEpisode remoteEpisode)
         {
-            var remoteEpisode = trackedDownload.RemoteEpisode;
-            var grabs = _historyService.Find(trackedDownload.DownloadItem.DownloadId, EpisodeHistoryEventType.Grabbed);
+            var mapped = _parsingService.Map(grabbedEpisodeInfo, 0, 0, null, 0);
 
-            return grabs.Any() &&
-                   grabs.All(h => h.SeriesId == remoteEpisode.Series.Id) &&
-                   grabs.Select(h => h.EpisodeId).ToHashSet().SetEquals(remoteEpisode.Episodes.Select(e => e.Id));
+            return mapped?.Series?.Id == remoteEpisode.Series.Id &&
+                   mapped.Episodes.Any() &&
+                   mapped.Episodes.Select(e => e.Id).ToHashSet().SetEquals(remoteEpisode.Episodes.Select(e => e.Id));
         }
 
         private static string AttemptKey(TrackedDownload trackedDownload)

@@ -280,7 +280,7 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
 
         public void RenameTorrent(string hash, string name, QBittorrentSettings settings)
         {
-            // Not supported on api v1
+            // Not used: QBittorrent.CanRenameItem needs api v2
         }
 
         private HttpRequestBuilder BuildRequest(QBittorrentSettings settings)

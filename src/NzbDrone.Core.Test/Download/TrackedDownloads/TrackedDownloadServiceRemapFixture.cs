@@ -84,12 +84,12 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
                   .Returns(() => _history.ToList());
         }
 
-        private TrackedDownload Track()
+        private TrackedDownload Track(string title = Title)
         {
             var client = new DownloadClientDefinition { Id = 1, Protocol = DownloadProtocol.Torrent };
             var item = new DownloadClientItem
             {
-                Title = Title,
+                Title = title,
                 DownloadId = DownloadId,
                 Status = DownloadItemStatus.Completed,
                 DownloadClientInfo = new DownloadClientItemClientInfo { Protocol = client.Protocol, Id = client.Id, Name = "client" }
@@ -178,6 +178,43 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             Subject.Handle(new SeriesDeletedEvent(new List<Series> { _series }, false, false));
 
             Subject.Find(DownloadId).RemoteEpisode.Series.Should().BeNull();
+        }
+
+        [Test]
+        public void should_remap_a_blocked_download_once_it_is_renamed()
+        {
+            TrackBlocked();
+
+            Track("Series.Title.US.S04.2160p.WEB-DL-GROUP");
+
+            var trackedDownload = Subject.Find(DownloadId);
+            trackedDownload.RemoteEpisode.ParsedEpisodeInfo.ReleaseTitle.Should().Be("Series.Title.US.S04.2160p.WEB-DL-GROUP");
+            trackedDownload.RemoteEpisode.Series.Id.Should().Be(_series.Id);
+            trackedDownload.RemoteEpisode.Episodes.Should().HaveCount(8);
+            trackedDownload.State.Should().Be(TrackedDownloadState.ImportBlocked);
+            trackedDownload.StatusMessages.SelectMany(m => m.Messages).Should().Equal(BlockedReason);
+        }
+
+        [Test]
+        public void should_not_remap_a_blocked_download_that_kept_its_name()
+        {
+            TrackBlocked();
+            var remoteEpisode = Subject.Find(DownloadId).RemoteEpisode;
+
+            Track();
+
+            Subject.Find(DownloadId).RemoteEpisode.Should().BeSameAs(remoteEpisode);
+        }
+
+        [Test]
+        public void should_keep_the_mapping_of_an_importing_download_when_it_is_renamed()
+        {
+            Track().State = TrackedDownloadState.Importing;
+            var remoteEpisode = Subject.Find(DownloadId).RemoteEpisode;
+
+            Track("Series.Title.US.S04.2160p.WEB-DL-GROUP");
+
+            Subject.Find(DownloadId).RemoteEpisode.Should().BeSameAs(remoteEpisode);
         }
 
         [Test]

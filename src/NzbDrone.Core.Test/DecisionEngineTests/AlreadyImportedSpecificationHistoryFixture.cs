@@ -61,6 +61,20 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             Mocker.Resolve<HistoryService>().Handle(new EpisodeImportedEvent(localEpisode, episodeFile, new List<DeletedEpisodeFile>(), true, downloadItem));
         }
 
+        private void GivenDeletedFile(DeleteMediaFileReason reason)
+        {
+            var episodeFile = new EpisodeFile
+            {
+                SeriesId = 1,
+                Path = "/tv/Series Title/Season 1/Series Title - S01E01.mkv",
+                Episodes = new List<Episode> { _episode },
+                Quality = new QualityModel(Quality.WEBDL1080p),
+                Languages = new List<Language> { Language.English }
+            };
+
+            Mocker.Resolve<HistoryService>().Handle(new EpisodeFileDeletedEvent(episodeFile, reason));
+        }
+
         private void GivenHistory(string downloadId, string title, EpisodeHistoryEventType eventType, DateTime date)
         {
             Mocker.Resolve<HistoryRepository>().Insert(new EpisodeHistory
@@ -101,6 +115,35 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             GivenImportedFile(5, "DOWNLOAD2", "Series.Title.S01E01.1080p.WEB-DL.DDP5.1.H.264-Other");
 
             Subject.IsSatisfiedBy(GivenRelease("series.title.s01e01.1080p.web.h264-group"), new()).Accepted.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_accept_the_release_once_its_file_was_deleted_and_another_took_its_place()
+        {
+            GivenImportedFile(4);
+            GivenDeletedFile(DeleteMediaFileReason.Manual);
+
+            Subject.IsSatisfiedBy(GivenRelease(ImportedTitle), new()).Accepted.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_reject_the_release_when_it_was_imported_again_after_a_deletion()
+        {
+            GivenImportedFile(4);
+            GivenDeletedFile(DeleteMediaFileReason.Manual);
+            GivenImportedFile(5);
+
+            Subject.IsSatisfiedBy(GivenRelease(ImportedTitle), new()).Accepted.Should().BeFalse();
+        }
+
+        [TestCase(DeleteMediaFileReason.MissingFromDisk, Description = "Renamed or converted outside the app, then found by a rescan")]
+        [TestCase(DeleteMediaFileReason.ManualOverride, Description = "Read again in place")]
+        public void should_reject_the_release_when_its_file_only_got_a_new_record(DeleteMediaFileReason reason)
+        {
+            GivenImportedFile(4);
+            GivenDeletedFile(reason);
+
+            Subject.IsSatisfiedBy(GivenRelease(ImportedTitle), new()).Accepted.Should().BeFalse();
         }
 
         [Test]
