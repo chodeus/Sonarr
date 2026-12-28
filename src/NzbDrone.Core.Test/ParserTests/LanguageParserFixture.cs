@@ -1,7 +1,9 @@
+using System;
 using System.Globalization;
 using System.Linq;
 using FluentAssertions;
 using NUnit.Framework;
+using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.Parser;
 using NzbDrone.Core.Test.Framework;
@@ -28,11 +30,29 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("Series Title - S01E01 - Pilot.en.sdh.sub")]
         [TestCase("Series Title - S01E01 - Pilot.en.forced.sub")]
         [TestCase("Series Title - S01E01 - Pilot.en.sdh.forced.sub")]
+        [TestCase("Series Title - S01E01 - Pilot.en.hi.sub")]
+        [TestCase("Series Title - S01E01 - Pilot.eng.HI.sub")]
+        [TestCase("Series Title - S01E01 - Pilot.en.forced.hi.sub")]
+        [TestCase("Series Title - S01E01 - Pilot.en.hi.forced.sub")]
+        [TestCase("Series_Title_S01E01_en_hi.sub")]
         [TestCase("Series Title - S01E01 - Pilot.eng.sub")]
         public void should_parse_subtitle_language_english(string fileName)
         {
             var result = LanguageParser.ParseSubtitleLanguage(fileName);
             result.Should().Be(Language.English);
+        }
+
+        [TestCase("Series.Title.S01E01.hi.srt")]
+        [TestCase("Series.Title.S01E01.hin.srt")]
+        [TestCase("Series.Title.S01E01.hi.sdh.srt")]
+        [TestCase("Series.Title.S01E01.hi.forced.srt")]
+        [TestCase("Series.Title.S01E01.1080p.WEB.x264-FGT.hi.srt")]
+        [TestCase("Series Title - S01E01 - Yes No.hi.srt")]
+        [TestCase("Series.Title.S01E01.1080p.WEB.AAC.hi.srt")]
+        public void should_parse_subtitle_language_hindi(string fileName)
+        {
+            LanguageParser.ParseSubtitleLanguage(fileName).Should().Be(Language.Hindi);
+            LanguageParser.ParseLanguageTags(fileName).Should().NotContain("hi");
         }
 
         [TestCase("Spanish Killroy was Here S02E02 Flodden 720p AMZN WEB-DL DDP5 1 H 264-NTb")]
@@ -594,6 +614,11 @@ namespace NzbDrone.Core.Test.ParserTests
         [TestCase("Name (2020) - S01E20 - [AAC 2.0].testtitle.forced.fra.ass", new[] { "forced" }, "testtitle", "French")]
         [TestCase("Name (2020) - S01E20 - [AAC 2.0].fra.forced.testtitle.ass", new[] { "forced" }, "testtitle", "French")]
         [TestCase("Name (2020) - S01E20 - [AAC 2.0].forced.fra.testtitle.ass", new[] { "forced" }, "testtitle", "French")]
+        [TestCase("Name (2020) - S01E20 - [AAC 2.0].testtitle.eng.hi.ass", new[] { "hi" }, "testtitle", "English")]
+        [TestCase("Name (2020) - S01E20 - [AAC 2.0].testtitle.eng.forced.hi.ass", new[] { "forced", "hi" }, "testtitle", "English")]
+        [TestCase("Name (2020) - S01E20 - [AAC 2.0].eng.hi.testtitle.ass", new[] { "hi" }, "testtitle", "English")]
+        [TestCase("Name (2020) - S01E20 - [AAC 2.0].testtitle.hi.ass", new string[0], "testtitle", "Hindi")]
+        [TestCase("Name (2020) - S01E20 - [AAC 2.0].testtitle.hi.forced.ass", new[] { "forced" }, "testtitle", "Hindi")]
         [TestCase("Name (2020) - S01E20 - [AAC 2.0].ru-something-else.srt", new string[0], "something-else", "Russian")]
         [TestCase("Name (2020) - S01E20 - [AAC 2.0].Full Subtitles.eng.ass", new string[0], "Full Subtitles", "English")]
         [TestCase("Name (2020) - S01E20 - [AAC 2.0].mytitle - 1.en.ass", new string[0], "mytitle", "English")]
@@ -656,6 +681,27 @@ namespace NzbDrone.Core.Test.ParserTests
             {
                 CultureInfo.CurrentCulture = current;
             }
+        }
+
+        [TestCase("Name.2022.x264.Hin.Eng.hi.srt", "")]
+        [TestCase("Name.2022.x264.Hin.Eng.hi.forced.srt", "forced")]
+        [TestCase("Name.2022.x264.Hin.Eng.forced.hi.srt", "forced")]
+        public void should_parse_hi_after_the_name_of_the_video_as_hindi(string fileName, string tag)
+        {
+            var result = LanguageParser.ParseHindiAfterVideoName(fileName, null, "", "Other.Name", "name.2022.x264.Hin.Eng");
+
+            result.Language.Should().Be(Language.Hindi);
+            result.LanguageTags.Should().BeEquivalentTo(tag.IsNullOrWhiteSpace() ? Array.Empty<string>() : new[] { tag });
+        }
+
+        [TestCase("Name.2022.x264.Hin.Eng.en.hi.srt")]
+        [TestCase("Name.2022.x264.Hin.Eng.fr.srt")]
+        [TestCase("Name.2022.x264.Hin.Eng.srt")]
+        [TestCase("Name.2022.x264.Hin.Eng.Delhi.srt")]
+        [TestCase("Name.2022.x264.Hin.Eng2.hi.srt")]
+        public void should_not_parse_anything_else_after_the_name_of_the_video_as_hindi(string fileName)
+        {
+            LanguageParser.ParseHindiAfterVideoName(fileName, "Name.2022.x264.Hin.Eng").Should().BeNull();
         }
     }
 }

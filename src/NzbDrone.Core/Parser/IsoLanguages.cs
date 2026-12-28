@@ -84,6 +84,12 @@ namespace NzbDrone.Core.Parser
             { "Norwegian Nynorsk", Language.Norwegian },
         };
 
+        public static IEnumerable<string> Codes => All.SelectMany(l => new[] { l.TwoLetterCode, l.ThreeLetterCode })
+                                                      .Concat(FileNameBuilder.Iso639BTMap.Keys)
+                                                      .Concat(AlternateIsoCodeMappings.Keys)
+                                                      .Where(code => code.IsNotNullOrWhiteSpace())
+                                                      .Distinct();
+
         public static IsoLanguage Find(string isoCode)
         {
             var isoArray = isoCode.Split('-');

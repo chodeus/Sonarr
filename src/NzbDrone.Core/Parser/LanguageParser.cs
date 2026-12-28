@@ -13,6 +13,8 @@ namespace NzbDrone.Core.Parser
 {
     public static class LanguageParser
     {
+        private const string SubtitleTags = "forced|foreign|default|cc|psdh|sdh";
+
         private static readonly Logger Logger = NzbDroneLogger.GetLogger(typeof(LanguageParser));
 
         private static readonly RegexReplace[] CleanSeriesTitleRegex = new[]
@@ -31,9 +33,14 @@ namespace NzbDrone.Core.Parser
         private static readonly Regex GermanDualLanguageRegex = new(@"(?<!WEB[-_. ]?)\bDL\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex GermanMultiLanguageRegex = new(@"\bML\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        private static readonly Regex SubtitleLanguageRegex = new(".+?([-_. ](?<tags>forced|foreign|default|cc|psdh|sdh))*[-_. ](?<iso_code>[a-z]{2,3})([-_. ](?<tags>forced|foreign|default|cc|psdh|sdh))*$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // "hi" is Hindi, but hearing impaired straight after a language with the same separator (not "Dr No.hi")
+        private static readonly string HearingImpairedTag = $@"hi(?<=\k<separator>(?:{string.Join("|", IsoLanguages.Codes.Select(Regex.Escape))})(?:\k<separator>(?:{SubtitleTags}))*(?<separator>[-_. ])hi)";
 
-        private static readonly Regex SubtitleLanguageTitleRegex = new(@".+?(\.((?<tags1>forced|foreign|default|cc|psdh|sdh)|(?<iso_code>[a-z]{2,3})))*[-_. ](?<title>[^.]*)(\.((?<tags2>forced|foreign|default|cc|psdh|sdh)|(?<iso_code>[a-z]{2,3})))*$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex SubtitleLanguageRegex = new($".+?([-_. ](?<tags>{SubtitleTags}))*[-_. ](?<iso_code>[a-z]{{2,3}})([-_. ](?<tags>{SubtitleTags}|{HearingImpairedTag}))*$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static readonly Regex HindiSuffixRegex = new Regex($"^([-_. ](?<tags>{SubtitleTags}))*[-_. ]hi([-_. ](?<tags>{SubtitleTags}))*$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static readonly Regex SubtitleLanguageTitleRegex = new($@".+?(\.((?<tags1>{SubtitleTags}|{HearingImpairedTag})|(?<iso_code>[a-z]{{2,3}})))*[-_. ](?<title>(?!({SubtitleTags}|{HearingImpairedTag})(\.|$))[^.]*)(\.((?<tags2>{SubtitleTags}|{HearingImpairedTag})|(?<iso_code>[a-z]{{2,3}})))*$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         private static readonly Regex SubtitleTitleRegex = new(@"^((?<title>.+) - )?(?<copy>(?<!\d+)\d{1,3}(?!\d+))$", RegexOptions.Compiled);
 
@@ -269,6 +276,37 @@ namespace NzbDrone.Core.Parser
                 LanguageTags = ParseLanguageTags(fileName),
                 Language = ParseSubtitleLanguage(fileName)
             };
+        }
+
+        // "hi" straight after the video's own name is Hindi, whatever language that name ends in
+        public static SubtitleTitleInfo ParseHindiAfterVideoName(string fileName, params string[] videoNames)
+        {
+            // Either name can spell its accents as separate characters
+            var simpleFilename = Path.GetFileNameWithoutExtension(fileName).Normalize();
+
+            var match = videoNames.Where(name => name.IsNotNullOrWhiteSpace())
+                                  .Select(name => name.Normalize())
+                                  .Select(name => HindiSuffixRegex.Match(simpleFilename[SharedNameLength(simpleFilename, name)..]))
+                                  .FirstOrDefault(m => m.Success);
+
+            if (match == null)
+            {
+                return null;
+            }
+
+            return new SubtitleTitleInfo
+            {
+                LanguageTags = match.Groups["tags"].Captures.Select(tag => tag.Value.ToLowerInvariant()).ToList(),
+                Language = Language.Hindi
+            };
+        }
+
+        // A subtitle can shorten the name of the video ("Dr.No.hi" for "Dr.No.1962"), so count the whole words they share
+        private static int SharedNameLength(string fileName, string videoName)
+        {
+            var shared = fileName.Zip(videoName).TakeWhile(c => char.ToUpperInvariant(c.First) == char.ToUpperInvariant(c.Second)).Count();
+
+            return shared == videoName.Length ? shared : Math.Max(0, fileName[..shared].LastIndexOfAny(new[] { '-', '_', '.', ' ' }));
         }
 
         public static SubtitleTitleInfo ParseSubtitleLanguageInformation(string fileName)

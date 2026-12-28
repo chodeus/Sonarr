@@ -189,14 +189,13 @@ namespace NzbDrone.Core.Extras.Subtitles
 
             foreach (var file in matchingFiles)
             {
-                var language = LanguageParser.ParseSubtitleLanguage(file);
+                var subtitleInfo = LanguageParser.ParseHindiAfterVideoName(file, sourceFileName) ?? LanguageParser.ParseBasicSubtitle(file);
                 var extension = Path.GetExtension(file);
-                var languageTags = LanguageParser.ParseLanguageTags(file);
                 var subFile = new SubtitleFile
                 {
-                    Language = language,
+                    Language = subtitleInfo.Language,
                     Extension = extension,
-                    LanguageTags = languageTags
+                    LanguageTags = subtitleInfo.LanguageTags
                 };
                 subFile.RelativePath = PathExtensions.GetRelativePath(sourceFolder, file);
                 subtitleFiles.Add(subFile);

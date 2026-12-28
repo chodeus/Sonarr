@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NLog;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Download;
@@ -45,10 +46,11 @@ namespace NzbDrone.Core.MediaFiles.EpisodeImport.Aggregation.Aggregators
 
         public SubtitleTitleInfo CleanSubtitleTitleInfo(EpisodeFile episodeFile, string path, string fileNameBeforeRename)
         {
-            var subtitleTitleInfo = LanguageParser.ParseSubtitleLanguageInformation(path);
-
             var episodeFileTitle = Path.GetFileNameWithoutExtension(fileNameBeforeRename ?? episodeFile.RelativePath);
             var originalEpisodeFileTitle = Path.GetFileNameWithoutExtension(episodeFile.OriginalFilePath) ?? string.Empty;
+
+            var subtitleTitleInfo = LanguageParser.ParseHindiAfterVideoName(path, episodeFileTitle, originalEpisodeFileTitle) ??
+                                    LanguageParser.ParseSubtitleLanguageInformation(path);
 
             if (subtitleTitleInfo.TitleFirst && (episodeFileTitle.Contains(subtitleTitleInfo.RawTitle, StringComparison.OrdinalIgnoreCase) || originalEpisodeFileTitle.Contains(subtitleTitleInfo.RawTitle, StringComparison.OrdinalIgnoreCase)))
             {
@@ -57,7 +59,8 @@ namespace NzbDrone.Core.MediaFiles.EpisodeImport.Aggregation.Aggregators
                 subtitleTitleInfo = LanguageParser.ParseBasicSubtitle(path);
             }
 
-            var cleanedTags = subtitleTitleInfo.LanguageTags.Where(t => !episodeFileTitle.Contains(t, StringComparison.OrdinalIgnoreCase)).ToList();
+            // "hi" is only a tag after a language, so a "hi" in the title doesn't remove it
+            var cleanedTags = subtitleTitleInfo.LanguageTags.Where(t => t == "hi" || !Regex.IsMatch(episodeFileTitle, $@"(?<![^\W_]){t}(?![^\W_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).ToList();
 
             if (cleanedTags.Count != subtitleTitleInfo.LanguageTags.Count)
             {

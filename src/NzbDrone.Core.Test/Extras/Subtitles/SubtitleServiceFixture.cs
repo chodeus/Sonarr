@@ -83,6 +83,8 @@ namespace NzbDrone.Core.Test.Extras.Subtitles
         [TestCase("Series.Title.S01E01.english.srt", "Series Title - S01E01.en.srt")]
         [TestCase("Series-Title-S01E01-fr-cc.srt", "Series Title - S01E01.fr.cc.srt")]
         [TestCase("Series Title S01E01_en_sdh_forced.srt", "Series Title - S01E01.en.sdh.forced.srt")]
+        [TestCase("Series.Title.S01E01.en.hi.srt", "Series Title - S01E01.en.hi.srt")]
+        [TestCase("Series.Title.S01E01.hi.srt", "Series Title - S01E01.hi.srt")]
         [TestCase("Series_Title_S01E01 en.srt", "Series Title - S01E01.en.srt")]
         [TestCase(@"Subs\S01E01.en.srt", "Series Title - S01E01.en.srt")]
         [TestCase(@"Subs\Series.Title.S01E01\2_en.srt", "Series Title - S01E01.en.srt")]
@@ -204,6 +206,18 @@ namespace NzbDrone.Core.Test.Extras.Subtitles
             var results = Subject.ImportFiles(_localEpisode, _episodeFile, new List<string> { subtitleFile }, true).ToList();
 
             results.Count.Should().Be(0);
+        }
+
+        [TestCase("hi.srt", "hi.srt")]
+        [TestCase("en.hi.srt", "en.hi.srt")]
+        public void should_not_take_the_language_from_the_name_of_the_video(string subtitle, string expected)
+        {
+            _localEpisode.Path = Path.Combine(_episodeFolder, "Series.Title.S01E01.Hin.Eng.mkv");
+
+            var results = Subject.ImportFiles(_localEpisode, _episodeFile, new List<string> { Path.Combine(_episodeFolder, "Series.Title.S01E01.Hin.Eng." + subtitle) }, true).ToList();
+
+            results.Should().ContainSingle();
+            results[0].RelativePath.Should().Be(Path.Combine("Season 1", "Series Title - S01E01." + expected));
         }
     }
 }
