@@ -40,6 +40,7 @@
   - Older qBittorrent versions answer with "Fails." instead of a conflict. That reply gets the same check: it's treated as a duplicate only when qBittorrent has the torrent, and any other failed add is reported as before.
   - Only the same torrent hash, or the same listing on the same indexer, is rejected; another release with the same title isn't.
   - Nothing is blocklisted. The rejection lives in memory for 12 hours, and each sync first asks qBittorrent whether it still has the torrent, so deleting it there lets the next sync grab the release. A refusal for the same release that arrives while that check runs is kept.
+  - A delayed release rejected only for this reason stays pending, and a pushed release is always sent.
 - **A series refresh keeps changes saved while it runs** — branch [`fix/refresh-keeps-concurrent-changes`](https://github.com/chodeus/Sonarr/tree/fix/refresh-keeps-concurrent-changes), not submitted
   - A refresh used to save the whole series after its TheTVDB lookup, undoing anything saved meanwhile. A folder move got its old path and pending-move mark back (the series then looked mid-move until a restart), a season toggled during the lookup was switched back along with its episodes, and a profile change was lost.
   - It now reads the series again after the lookup and saves only the fields it refreshes. If the ID, language or episode order changed during the lookup, it looks the series up again.
