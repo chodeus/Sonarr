@@ -103,6 +103,10 @@
   - `hi` counts as hearing impaired only straight after a language code with the same separator. `Episode.hi.srt` is still Hindi, and so is `hi` straight after the video's own name, also when the subtitle shortens that name.
   - A tag such as `cc` or `forced` is left out only when the video's own name holds it as a word. It used to be left out for any matching letters, so *Accused* lost `cc`.
   - Files already renamed to `.hi.srt` keep that name.
+- **A crashed import is tried again** — branch [`fix/crashed-import-retry`](https://github.com/chodeus/Sonarr/tree/fix/crashed-import-retry), not submitted
+  - An import that failed with an unexpected error left its download on "Importing" until a restart, with only a debug line in the log.
+  - The download now goes back to waiting for import, the queue shows the error, and the import is tried again at the next check.
+  - The error is logged once as an error; the same one on later tries is a debug line.
 
 ## How the build works
 
