@@ -28,7 +28,7 @@ reviews:
     - path: "src/**/*.cs"
       instructions: |
         Fork of Sonarr. The image build merges each listed feature branch, at a pinned commit,
-        onto upstream develop every 3 hours, so changes must stay small and self-contained
+        onto upstream develop every 6 hours, so changes must stay small and self-contained
         against upstream: prefer
         new types over edits to upstream files, never reformat or reorder upstream code, and
         keep existing public constructors, interfaces and method signatures unless the change
@@ -95,7 +95,7 @@ reviews:
       instructions: |
         Image build, on the custom branch only. build.sh merges meta.json's pr_branches, each at
         its pinned pr_sha, onto upstream develop at sonarr_sha, checks migration numbers and
-        compiles; the Dockerfile puts the result on the hotio base image.
+        compiles; the Dockerfile puts the result on the chodeus base image (ghcr.io/chodeus/base).
 
         - A failed step must stop the build. Flag a swallowed exit status, a failure lost inside
           a pipeline or a command substitution, and any path that leaves meta.json half updated
@@ -106,14 +106,14 @@ reviews:
           upstream's newest, or when two branches share a number. Numbers compare in base 10.
         - Branch names and meta.json values are data: quote every expansion, and flag a new
           eval of anything but a __command value from meta.json.
-        - Dockerfile: the base stays ${UPSTREAM_IMAGE}:${UPSTREAM_TAG_SHA} from meta.json, never
-          a floating tag. Flag a remote script piped into a shell, and files left writable by
-          group or other in the app directory.
+        - Dockerfile: the base stays ${UPSTREAM_IMAGE}:${UPSTREAM_TAG}@${UPSTREAM_DIGEST} from
+          meta.json: the digest pins it, never the tag alone. Flag a remote script piped into a
+          shell, and files left writable by group or other in the app directory.
 
     - path: "meta.json"
       instructions: |
-        Pins for the image. The update job rewrites sonarr_sha, upstream_tag_sha and version
-        every 3 hours, so flag a hand edit to those that the PR does not explain. pr_branches
+        Pins for the image. The update job rewrites sonarr_sha, upstream_digest and version
+        every 6 hours, so flag a hand edit to those that the PR does not explain. pr_branches
         and pr_shas must have the same number of entries in the same order, each pr_sha a full
         commit id on pr_repo. A changed __command value is run through eval by build.sh: review
         it as code.
@@ -121,13 +121,14 @@ reviews:
     - path: "root/**"
       instructions: |
         s6-overlay service scripts copied into the image. The app starts through s6-setuidgid as
-        the hotio user, never as root, with umask taken from UMASK. Flag a run script that can
-        exit 0 without starting the app, and a path not built from APP_DIR or CONFIG_DIR.
+        the base's account app, never as root, with umask taken from UMASK. Flag a run script
+        that can exit 0 without starting the app, and a path not built from APP_DIR or
+        CONFIG_DIR.
 
     - path: ".github/workflows/{build,update}.yml"
       instructions: |
         Image workflows on custom. build.yml runs on every push to any branch; update.yml runs
-        every 3 hours.
+        every 6 hours.
 
         - In build.yml only the publish job, gated on refs/heads/custom, may hold contents: write
           or packages: write. Branch builds stay read-only, so a Renovate update is tested
