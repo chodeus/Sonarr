@@ -118,6 +118,9 @@
 - **A disk scan finishes when an empty folder can't be deleted** — branch [`fix/scan-ends-when-folder-delete-fails`](https://github.com/chodeus/Sonarr/tree/fix/scan-ends-when-folder-delete-fails), not submitted
   - With "Delete empty folders" on, a scan that couldn't delete an empty series folder (no permission) ended there with an error, so the steps that wait for the end of a scan never ran for that series.
   - The scan now finishes, and a warning in the log names the folder.
+- **The recycling bin cleanup goes on when a file can't be deleted** — branch [`fix/recycle-bin-cleanup-continues`](https://github.com/chodeus/Sonarr/tree/fix/recycle-bin-cleanup-continues), not submitted
+  - One file that couldn't be deleted, such as one in a folder Sonarr may not write to, stopped the daily cleanup, and every expired file after it stayed in the bin.
+  - The cleanup now deletes the other expired files and logs one warning with the number of files it couldn't delete and the first one's path.
 
 ## How the build works
 
