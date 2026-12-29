@@ -5,6 +5,7 @@ using NzbDrone.Common.Disk;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.Test.Framework;
+using NzbDrone.Test.Common;
 
 namespace NzbDrone.Core.Test.ProviderTests.RecycleBinProviderTests
 {
@@ -90,6 +91,20 @@ namespace NzbDrone.Core.Test.ProviderTests.RecycleBinProviderTests
             Mocker.Resolve<RecycleBinProvider>().Cleanup();
 
             Mocker.GetMock<IDiskProvider>().Verify(v => v.DeleteFile(It.IsAny<string>()), Times.Never());
+        }
+
+        [Test]
+        public void should_delete_the_other_expired_files_when_one_cannot_be_deleted()
+        {
+            WithExpired();
+            Mocker.GetMock<IDiskProvider>().Setup(s => s.DeleteFile(@"C:\Test\RecycleBin\File1.avi"))
+                                            .Throws(new UnauthorizedAccessException());
+
+            Mocker.Resolve<RecycleBinProvider>().Cleanup();
+
+            Mocker.GetMock<IDiskProvider>().Verify(v => v.DeleteFile(@"C:\Test\RecycleBin\File2.mkv"), Times.Once());
+            Mocker.GetMock<IDiskProvider>().Verify(v => v.RemoveEmptySubfolders(RecycleBin), Times.Once());
+            ExceptionVerification.ExpectedWarns(1);
         }
     }
 }

@@ -179,6 +179,8 @@ namespace NzbDrone.Core.MediaFiles
 
             var removedFiles = new List<string>();
             var skippedFiles = new List<string>();
+            var failedFiles = new List<string>();
+            Exception firstError = null;
 
             foreach (var file in _diskProvider.GetFiles(_configService.RecycleBin, true))
             {
@@ -189,9 +191,24 @@ namespace NzbDrone.Core.MediaFiles
                     continue;
                 }
 
-                removedFiles.Add(file);
                 _logger.Debug("File expired, deleting: {0}", file);
-                _diskProvider.DeleteFile(file);
+
+                try
+                {
+                    _diskProvider.DeleteFile(file);
+                    removedFiles.Add(file);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.Debug(ex, "Unable to delete {0} from the recycling bin", file);
+                    failedFiles.Add(file);
+                    firstError ??= ex;
+                }
+            }
+
+            if (failedFiles.Count > 0)
+            {
+                _logger.Warn(firstError, "Unable to delete {0} expired file(s) from the recycling bin, such as {1}", failedFiles.Count, failedFiles[0]);
             }
 
             _diskProvider.RemoveEmptySubfolders(_configService.RecycleBin);
