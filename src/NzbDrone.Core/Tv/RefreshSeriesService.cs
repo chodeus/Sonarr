@@ -251,7 +251,17 @@ namespace NzbDrone.Core.Tv
         {
             try
             {
-                UpdateTags(_seriesService.GetSeries(seriesId));
+                var series = _seriesService.GetSeries(seriesId);
+
+                try
+                {
+                    UpdateTags(series);
+                }
+                catch (Exception e) when (e is not ModelNotFoundException)
+                {
+                    _logger.Error(e, "Couldn't update tags for {0}", series);
+                    _commandResultReporter.Report(CommandResult.Indeterminate);
+                }
 
                 // A move can finish while the tags are worked out, and scanning a path that's gone drops every episode file
                 RescanSeries(_seriesService.GetSeries(seriesId), isNew, trigger);
@@ -295,12 +305,17 @@ namespace NzbDrone.Core.Tv
             {
                 foreach (var seriesId in message.SeriesIds)
                 {
-                    var series = _seriesService.GetSeries(seriesId);
+                    Series series = null;
 
                     try
                     {
+                        series = _seriesService.GetSeries(seriesId);
                         RefreshSeriesInfo(seriesId);
                         UpdateTagsAndRescan(seriesId, isNew, trigger);
+                    }
+                    catch (ModelNotFoundException)
+                    {
+                        _logger.Debug("Series {0} was deleted, skipping its refresh", seriesId);
                     }
                     catch (SeriesNotFoundException)
                     {

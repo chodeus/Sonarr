@@ -13,6 +13,7 @@ using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.MediaFiles;
+using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.MetadataSource;
 using NzbDrone.Core.Test.Framework;
@@ -271,8 +272,9 @@ namespace NzbDrone.Core.Test.TvTests
                   .Verify(v => v.PublishEvent(It.IsAny<SeriesRefreshCompleteEvent>()), Times.Once());
         }
 
-        [Test]
-        public void should_refresh_the_next_series_when_one_is_deleted_during_its_lookup()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void should_refresh_the_next_series_when_one_is_deleted(bool duringItsLookup)
         {
             var other = Db.Insert(Builder<Series>.CreateNew()
                                                  .With(s => s.TvdbId = _series.TvdbId + 1)
@@ -286,7 +288,14 @@ namespace NzbDrone.Core.Test.TvTests
             var otherInfo = other.JsonClone();
             otherInfo.Title = "Other New Title";
 
-            GivenLookup(() => Mocker.Resolve<ISeriesRepository>().Delete(_series.Id));
+            if (duringItsLookup)
+            {
+                GivenLookup(() => Mocker.Resolve<ISeriesRepository>().Delete(_series.Id));
+            }
+            else
+            {
+                Mocker.Resolve<ISeriesRepository>().Delete(_series.Id);
+            }
 
             Mocker.GetMock<IProvideSeriesInfo>()
                   .Setup(s => s.GetSeriesInfo(other.TvdbId, It.IsAny<Language>(), It.IsAny<string>()))
@@ -298,6 +307,48 @@ namespace NzbDrone.Core.Test.TvTests
 
             Mocker.GetMock<IDiskScanService>()
                   .Verify(v => v.Scan(It.Is<Series>(s => s.Id == _series.Id)), Times.Never());
+
+            Mocker.GetMock<IEventAggregator>()
+                  .Verify(v => v.PublishEvent(It.IsAny<SeriesRefreshCompleteEvent>()), Times.Once());
+            Mocker.GetMock<ICommandResultReporter>()
+                  .Verify(v => v.Report(It.IsAny<CommandResult>()), Times.Never());
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void should_refresh_the_other_series_when_the_tags_of_one_fail(bool selected)
+        {
+            var other = Db.Insert(Builder<Series>.CreateNew()
+                                                 .With(s => s.TvdbId = _series.TvdbId + 1)
+                                                 .With(s => s.TitleSlug = "other")
+                                                 .With(s => s.Path = @"C:\Test\TV\Other".AsOsAgnostic())
+                                                 .With(s => s.SortTitle = "zzz")
+                                                 .With(s => s.Status = SeriesStatusType.Continuing)
+                                                 .With(s => s.Language = Language.English)
+                                                 .With(s => s.Seasons = new List<Season>())
+                                                 .With(s => s.Tags = new HashSet<int>())
+                                                 .BuildNew());
+
+            GivenLookup();
+            GivenAutoTag(5);
+
+            Mocker.GetMock<IProvideSeriesInfo>()
+                  .Setup(s => s.GetSeriesInfo(other.TvdbId, It.IsAny<Language>(), It.IsAny<string>()))
+                  .Returns(new Tuple<Series, List<Episode>>(other.JsonClone(), new List<Episode>()));
+
+            Mocker.GetMock<IAutoTaggingService>()
+                  .Setup(s => s.GetTagChanges(It.Is<Series>(c => c.Id == _series.Id)))
+                  .Throws(new InvalidOperationException("tagging failed"));
+
+            Subject.Execute(new RefreshSeriesCommand(selected ? new List<int> { _series.Id, other.Id } : new List<int>()));
+
+            AllStoredModels.Single(s => s.Id == _series.Id).Tags.Should().BeEmpty();
+            AllStoredModels.Single(s => s.Id == other.Id).Tags.Should().BeEquivalentTo(new[] { 5 });
+
+            Mocker.GetMock<IDiskScanService>()
+                  .Verify(v => v.Scan(It.Is<Series>(s => s.Id == _series.Id)), Times.Once());
+            Mocker.GetMock<ICommandResultReporter>()
+                  .Verify(v => v.Report(CommandResult.Indeterminate), Times.Once());
 
             ExceptionVerification.ExpectedErrors(1);
         }
