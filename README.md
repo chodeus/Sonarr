@@ -121,6 +121,9 @@
 - **The recycling bin cleanup goes on when a file can't be deleted** — branch [`fix/recycle-bin-cleanup-continues`](https://github.com/chodeus/Sonarr/tree/fix/recycle-bin-cleanup-continues), not submitted
   - One file that couldn't be deleted, such as one in a folder Sonarr may not write to, stopped the daily cleanup, and every expired file after it stayed in the bin.
   - The cleanup now deletes the other expired files and logs one warning with the number of files it couldn't delete and the first one's path.
+- **Refreshing several series goes on when one fails or was deleted** — branch [`fix/refresh-deleted-series`](https://github.com/chodeus/Sonarr/tree/fix/refresh-deleted-series), built on `fix/refresh-keeps-concurrent-changes`, not submitted
+  - Refreshing selected series stopped at one that had been deleted before its turn, and the series after it were never refreshed. It is now skipped.
+  - An error while updating one series' tags no longer stops the series after it, in a full refresh too. It is logged, and the series is still rescanned.
 
 ## How the build works
 
