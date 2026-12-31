@@ -7,7 +7,7 @@
   "sonarr_sha": "47a64489a6ae17e73057a2b7b5fb7970b8b16323",
   "sonarr_sha__command": "git ls-remote --exit-code \"https://github.com/$(jq -re '.sonarr_repo' < meta.json).git\" \"refs/heads/$(jq -re '.sonarr_branch' < meta.json)\" | cut -f1",
   "test_url": "http://localhost:8989/system/status",
-  "upstream_digest": "sha256:a3cb2d19337ea7b42da13dafafd07161c7813f03b831f0a8394cbeba492ba3eb",
+  "upstream_digest": "sha256:8ad961f83ba565184ab0b8e6fb5fcb5672f20cbc4c9ad150aac5e525f8c9f810",
   "upstream_digest__command": "docker buildx imagetools inspect \"$(jq -re '.upstream_image' < meta.json):$(jq -re '.upstream_tag' < meta.json)\" --format '{{json .Manifest}}' | jq -re '.digest | select(test(\"^sha256:[0-9a-f]{64}$\"))'",
   "upstream_image": "ghcr.io/chodeus/base",
   "upstream_tag": "latest",
